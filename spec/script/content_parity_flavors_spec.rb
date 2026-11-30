@@ -38,12 +38,6 @@ RSpec.describe "content parity, new HTML vs legacy isodoc" do
     JSON.parse(out.lines.last)
   end
 
-  def pending_iso_load_error(result)
-    return unless result["error"] == "LoadError: cannot load such file -- twitter_cldr"
-
-    pending "needs metanorma-iso fix: remove the stale twitter_cldr require in front_id.rb:2; see PR description"
-  end
-
   it "loses no text content for the iso fixture document" do
     xml = File.expand_path("../fixtures/iso/is/document-en.presentation.xml",
                            __dir__)
@@ -53,7 +47,6 @@ RSpec.describe "content parity, new HTML vs legacy isodoc" do
     RUBY
     out, = Open3.capture2(RbConfig.ruby, "-rbundler/setup", "-e", code)
     result = JSON.parse(out.lines.last)
-    pending_iso_load_error(result)
     expect(result["status"]).to eq("compared"), result["error"].to_s
     expect(result["missing_blocks"]).to be_empty
   end
@@ -67,8 +60,6 @@ RSpec.describe "content parity, new HTML vs legacy isodoc" do
           result["error"] == "LoadError: cannot load such file -- #{gem_name}"
         skip "#{gem_name} is not in the bundle"
       end
-      pending_iso_load_error(result)
-
       expect(result["status"]).to eq("compared"), result["error"].to_s
       expect(result["missing_headings"]).to be_empty
       lost = result["missing_blocks"].map { |b| b["text"] }
