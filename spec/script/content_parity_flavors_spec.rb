@@ -38,6 +38,8 @@ RSpec.describe "content parity, new HTML vs legacy isodoc" do
     JSON.parse(out.lines.last)
   end
 
+  # metanorma-iso#1933 (280f605) removed the stale twitter_cldr require
+  # so the legacy converter can load in this bundle again.
   it "loses no text content for the iso fixture document" do
     xml = File.expand_path("../fixtures/iso/is/document-en.presentation.xml",
                            __dir__)
