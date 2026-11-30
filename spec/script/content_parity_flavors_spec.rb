@@ -41,7 +41,7 @@ RSpec.describe "content parity, new HTML vs legacy isodoc" do
   def pending_iso_load_error(result)
     return unless result["error"] == "LoadError: cannot load such file -- twitter_cldr"
 
-    pending "needs metanorma-iso fix: remove the stale twitter_cldr require in front_id.rb; see PR description"
+    pending "needs metanorma-iso fix: remove the stale twitter_cldr require in front_id.rb:2; see PR description"
   end
 
   it "loses no text content for the iso fixture document" do
