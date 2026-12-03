@@ -13,9 +13,7 @@ gemspec
 #     not main; flip once that stack lands on main
 # gem "glossarist", "~> 2.13"
 gem "isodoc", github: "metanorma/isodoc", branch: "main"
-# TEMPORARY pin: the Html::Labeller labels: kwarg ships on main (ladl#7);
-# flip to "~> 0.2" when released
-gem "kaleidl", github: "kaleidl/kaleidl", branch: "main"
+gem "kaleidl", "~> 0.1.6"
 gem "metanorma-cc"
 # The cc flavor's isodoc chain requires relaton/render; declared ahead
 # of the flavor gems so its lib path precedes the flavor gems' legacy
