@@ -29,6 +29,7 @@ require "nokogiri"
 require "optparse"
 require "fileutils"
 require "open3"
+require "rbconfig"
 
 module ContentParity
   DOT_ENTRIES = %w[. ..].freeze
@@ -301,9 +302,11 @@ module ContentParity
   # One subprocess per flavor so one broken flavor cannot affect the rest.
   def run_all(opts)
     all = FLAVORS.flat_map do |f|
-      Open3.capture3("ruby", __FILE__, "--flavor", f, "--out", opts[:out])
       path = File.join(opts[:out], "#{f}.json")
-      if File.exist?(path)
+      FileUtils.rm_f(path)
+      _, _, status = Open3.capture3(RbConfig.ruby, __FILE__, "--flavor", f,
+                                    "--out", opts[:out])
+      if status.success? && File.exist?(path)
         JSON.parse(File.read(path))
       else
         [{ "flavor" => f, "case" => "-", "status" => "process-failed",
