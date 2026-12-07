@@ -30,9 +30,10 @@ RSpec.describe "Bundled IEC HTML body visual parity" do
       "detail" => "#parity-detail",
     }.map { |name, selector| { name: name, legacy: selector, theme: selector } }
   end
+  let(:variants) { %w[plain default] }
 
-  def compare(directory, legacy, theme, selected = probes)
-    input = { pages: { legacy: legacy, theme: theme }, probes: selected, properties: properties }
+  def compare(directory, legacy, theme, selected = probes, styles = properties)
+    input = { pages: { legacy: legacy, theme: theme }, probes: selected, properties: styles }
     input_path = File.join(directory, "comparison.json")
     File.write(input_path, JSON.generate(input))
     stdout, stderr, status = Open3.capture3("node", browser_script, input_path)
@@ -94,6 +95,23 @@ RSpec.describe "Bundled IEC HTML body visual parity" do
       result = compare(directory, plain, theme, cover)
       expect(result.fetch("mismatches")).to be_empty,
                                             result.fetch("mismatches").join("\n")
+    end
+  end
+
+  %w[dark sepia oled].each do |reader_theme|
+    it "keeps the #{reader_theme} reader theme's text colours" do
+      Dir.mktmpdir("iec-#{reader_theme}") do |directory|
+        pages = variants.map do |variant|
+          path = File.join(directory, "#{variant}.html")
+          render(variant, path)
+          html = File.read(path)
+          File.write(path, html.sub("<html", %(<html data-theme="#{reader_theme}")))
+          path
+        end
+        result = compare(directory, *pages, probes, %w[color background-color])
+        expect(result.fetch("mismatches")).to be_empty,
+                                              result.fetch("mismatches").join("\n")
+      end
     end
   end
 

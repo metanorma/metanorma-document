@@ -16,7 +16,8 @@ The comparison checks heading tags, text, inline emphasis and computed fonts,
 sizes, weights, colours and vertical spacing at 1440×1000. JavaScript and remote
 resources are disabled, so this measures declared font stacks with local font
 fallbacks. A second check confirms the cover containers keep the same computed styles
-with and without the theme's `extra_css`. It does not establish glyph, cover,
+with and without the theme's `extra_css`, and further checks confirm that the
+dark, sepia and OLED reader themes keep their text colours. It does not establish glyph, cover,
 responsive, print or dark-mode parity with legacy output, or visual review of
 other flavors and tastes in issue #114.
 
