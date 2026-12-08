@@ -22,7 +22,6 @@ gem "metanorma-mirror", "~> 1.0", github: "metanorma/metanorma-mirror", branch: 
 gem "metanorma-ogc", github: "metanorma/metanorma-ogc", branch: "main"
 # TEMPORARY pin: svgmap/imagemap/columnbreak section wiring
 gem "metanorma-standoc", github: "metanorma/metanorma-standoc", branch: "main"
-gem "plurimath", "~> 0.11"
 gem "pubid", "~> 2.0"
 
 # Dependency sources. Default (no env vars): released gems, exactly the
