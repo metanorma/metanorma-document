@@ -98,10 +98,12 @@ RSpec.describe "HTML flavor/taste theme matrix" do
     expect(registrations - rows.keys).to eq([])
     expect(manifest.fetch("taste_inventory").keys.sort)
       .to eq(rows.select { |_, row| row["kind"] == "taste" }.keys.sort)
-    Metanorma::Registry::DEFAULT_ALIASES.each do |name, target|
-      expect(rows.fetch(name.to_s).fetch("target")).to eq(target.to_s)
+    # Core removed its default aliases. This integration manifest still
+    # documents the targets of the legacy theme names.
+    { "csd" => "cc", "m3d" => "m3aawg", "mpfd" => "mpfa",
+      "csand" => "csa" }.each do |name, target|
+      expect(rows.fetch(name).fetch("target")).to eq(target)
     end
-    expect(rows.fetch("csd")).to include("target" => "cc")
     expect(rows.fetch("plateau")).to include("kind" => "flavor")
     expect(rows.fetch("vsd")).to include("kind" => "flavor")
     expect(rows.fetch("mko")).to include("kind" => "infrastructure")
