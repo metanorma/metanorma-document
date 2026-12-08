@@ -2,8 +2,7 @@ extends: generic
 publishers:
 - 中华人民共和国国家标准
 publisher_name: 中华人民共和国国家标准
-logos_light: {}
-logos_dark: {}
+logos: []
 # Palette taken from metanorma-gb's own HTML stylesheet
 # (lib/isodoc/gb/html/htmlstyle.scss, _coverpage.scss): #485094 is the
 # heading, link and cover-identity colour, #f36f36 the cover warning rule,

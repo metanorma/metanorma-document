@@ -9,7 +9,7 @@ module Metanorma
       # and width/height are normalized to the requested display height.
       module SvgProcessing
         def load_logo_svg(filename, height: 32)
-          path = theme.resolve_asset(filename) || File.join(BaseRenderer::LOGO_DIR, filename)
+          path = theme.resolve_logo_asset(filename)
           return nil unless File.exist?(path)
 
           svg = File.read(path)
@@ -22,7 +22,9 @@ module Metanorma
                 else
                   svg.sub(/(<svg\b)/, "\\1 height=\"#{height}\"")
                 end
-          svg.sub(/(<svg[^>]*?)\swidth="[^"]*"/, '\1')
+          # Scoped to the opening tag so the quantifier cannot nest and
+          # blow up polynomially on hostile input (CodeQL poly-regex).
+          svg.sub(/<svg\b[^>]*/) { |tag| tag.sub(/\swidth="[^"]*"/, "") }
         rescue StandardError
           nil
         end

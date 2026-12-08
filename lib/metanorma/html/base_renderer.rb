@@ -20,11 +20,12 @@ module Metanorma
     class BaseRenderer
       include Concerns::MetadataExtraction
       include Concerns::PresentationValidation
+      include Concerns::PublisherLogos
       include Concerns::SvgProcessing
       include Concerns::TextExtraction
       include Concerns::TocRegistry
 
-      LOGO_DIR = File.expand_path("../../../data/logos", __dir__)
+      LOGO_DIR = Theme::LOGO_DIR
 
       SPAN_ROLE_CLASSES = {
         "boldtitle" => "title-text",
@@ -234,10 +235,6 @@ module Metanorma
         theme.publisher_name
       end
 
-      def publisher_logo_map
-        theme.logos_light
-      end
-
       def flavor_font_url
         theme.font_url
       end
@@ -311,34 +308,8 @@ module Metanorma
       end
 
       def build_publisher_logos
-        publishers = flavor_publishers(extract_primary_doc_id)
-        logo_map = publisher_logo_map
-        header_map = theme.header_logos || {}
-        return "" if publishers.empty? && logo_map.empty? && header_map.empty?
-
-        dark_logo_map = theme.logos_dark
-        display_pubs = publishers.empty? ? (logo_map.keys | header_map.keys) : publishers
-
-        display_pubs.filter_map do |pub|
-          filename = header_map[pub] || logo_map[pub]
-          next unless filename
-
-          svg = load_logo_svg(filename, height: 26)
-          next unless svg
-
-          light_span = "<span class=\"brand-logo brand-logo-light\" aria-label=\"#{pub} logo\">#{svg}</span>"
-
-          dark_span = ""
-          dark_filename = dark_logo_map[pub]
-          if dark_filename
-            dark_svg = load_logo_svg(dark_filename, height: 26)
-            if dark_svg
-              dark_span = "<span class=\"brand-logo brand-logo-dark\" aria-label=\"#{pub} logo\">#{dark_svg}</span>"
-            end
-          end
-
-          "#{light_span}\n#{dark_span}"
-        end.join("\n")
+        publisher_logo_spans(slot: "header", height: 26,
+                             span_class: "brand-logo").join("\n")
       end
 
       def build_footer
@@ -549,6 +520,9 @@ module Metanorma
       register_inline_render Metanorma::Document::Components::Blocks::NoteBlock,
                              :render_note_inline
 
+      register_inline_render Metanorma::Document::Components::Inline::FmtFnBodyElement,
+                             :render_fmt_fn_body
+
       # Transparent inline wrappers: element classes whose render
       # semantics are "iterate mixed_content and render each child".
       # Grouped here so adding a new transparent wrapper is one entry,
@@ -572,7 +546,6 @@ module Metanorma
         Metanorma::Document::Components::Inline::NameWithIdElement,
         Metanorma::Document::Components::Inline::DisplayTextElement,
         Metanorma::Document::Components::Inline::FmtFootnoteContainerElement,
-        Metanorma::Document::Components::Inline::FmtFnBodyElement,
         Metanorma::Document::Components::Inline::FmtPreferredElement,
         Metanorma::Document::Components::Inline::FmtDefinitionElement,
         Metanorma::Document::Components::Inline::FmtTermsourceElement,
@@ -676,6 +649,7 @@ module Metanorma
       def render_tab(*) = @inline_renderer.render_tab
       def render_span(el) = @inline_renderer.render_span(el)
       def render_fn_inline(el) = @inline_renderer.render_fn_inline(el)
+      def render_fmt_fn_body(el) = render_inline_element(el.semx)
       def render_stem(el) = @inline_renderer.render_stem(el)
       def render_stem_inline(el) = @inline_renderer.render_stem_inline(el)
       def render_semx_inline(el) = @inline_renderer.render_semx_inline(el)

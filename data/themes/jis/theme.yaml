@@ -2,8 +2,7 @@ extends: iso
 publishers:
 - 日本産業規格
 publisher_name: 日本産業規格
-logos_light: {}
-logos_dark: {}
+logos: []
 # Palette taken from metanorma-jis's own HTML stylesheets
 # (lib/isodoc/jis/html/isodoc.scss, style-iso.scss): #485094 is the heading,
 # link and cover-identity colour, #fff495/#47430c the note block and #e1eef1

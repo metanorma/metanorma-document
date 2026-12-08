@@ -2,8 +2,7 @@ extends: generic
 publishers:
 - Mandatory Provident Fund Schemes Authority
 publisher_name: Mandatory Provident Fund Schemes Authority
-logos_light: {}
-logos_dark: {}
+logos: []
 primary: '#301907'
 accent: '#301907'
 gradient: 'linear-gradient(135deg, #301907, #301907)'
