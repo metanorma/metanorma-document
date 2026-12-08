@@ -14,7 +14,7 @@ require "spec_helper"
 # optional integration: absence must not break the gem, so it stays
 # undeclared (declaring it would drag the optional gem into every
 # consumer).
-RSpec.describe "the gemspec declares every load-time require" do
+RSpec.describe "the gemspec runtime dependencies" do
   subject(:undeclared_requires) do
     requires = Hash.new { |h, k| h[k] = [] }
     Dir[File.join(lib_dir, "**", "*.rb")].each do |file|
@@ -68,5 +68,13 @@ RSpec.describe "the gemspec declares every load-time require" do
     expect(undeclared_requires).to be_empty,
                                    "lib code requires gems the gemspec does not declare: " \
                                    "#{undeclared_requires.map { |k, v| "#{k} (#{v.join(', ')})" }.join('; ')}"
+  end
+
+  it "excludes the broken lutaml-model PlanHydrator release and accepts the fixed release" do
+    dependency = Gem::Specification.load(gemspec_path).runtime_dependencies
+      .find { |gem| gem.name == "lutaml-model" }
+
+    expect(dependency.requirement).not_to be_satisfied_by(Gem::Version.new("0.8.215"))
+    expect(dependency.requirement).to be_satisfied_by(Gem::Version.new("0.8.217"))
   end
 end

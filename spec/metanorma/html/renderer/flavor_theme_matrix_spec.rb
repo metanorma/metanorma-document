@@ -112,6 +112,11 @@ RSpec.describe "HTML flavor/taste theme matrix" do
     expect(rows.fetch("mlit")).to include("kind" => "unknown")
   end
 
+  it "keeps retired names out of the render matrix" do
+    retired_names = %w[csd m3d mpfd csand vg]
+    expect(HtmlThemeMatrix::RENDER_ROWS.keys & retired_names).to be_empty
+  end
+
   it "requires newly added theme files to have a classified matrix row" do
     names = Dir[File.join(Metanorma::Html::Theme::THEMES_DIR, "*", "theme.yaml")]
       .map { |path| File.basename(File.dirname(path)) }
