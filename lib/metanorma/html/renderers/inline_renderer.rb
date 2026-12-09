@@ -134,6 +134,8 @@ module Metanorma
             when :element
               parts << if coordinator.block_element?(obj)
                          coordinator.render(obj) || ""
+                       elsif shadowed_stem?(cell, obj)
+                         ""
                        else
                          render_inline_element(obj) || ""
                        end
@@ -155,12 +157,26 @@ module Metanorma
                        when String
                          escape_html(child)
                        else
-                         render_inline_element(child) || ""
+                         shadowed_stem?(node, child) ? "" : render_inline_element(child) || ""
                        end
             end
             parts.join
           else
             render_inline_collections(node)
+          end
+        end
+
+        # A presentation <fmt-stem> restates the semantic <stem> its <semx>
+        # names as its source; rendering both prints that formula twice. The
+        # stem is hidden only when that replacement actually renders, so
+        # suppression and rendering cannot disagree.
+        def shadowed_stem?(node, element)
+          return false unless element.is_a?(Metanorma::Document::Components::Inline::StemInlineElement) &&
+            node.respond_to?(:fmt_stem)
+
+          id = safe_attr(element, :id)
+          !id.nil? && Array(node.fmt_stem).any? do |fmt|
+            Array(fmt.semx).first&.source == id && !render_fmt_stem(fmt).nil?
           end
         end
 
@@ -173,7 +189,7 @@ module Metanorma
             when :tab
               parts << "  "
             when :element
-              parts << (render_inline_element(obj) || "")
+              parts << (shadowed_stem?(node, obj) ? "" : render_inline_element(obj) || "")
             end
           end
           unless walked
@@ -182,7 +198,7 @@ module Metanorma
                        when String
                          escape_html(child)
                        else
-                         render_inline_element(child) || ""
+                         shadowed_stem?(node, child) ? "" : render_inline_element(child) || ""
                        end
             end
           end
@@ -316,11 +332,13 @@ module Metanorma
         def render_fmt_xref(el)
           target = safe_attr(el, :target) || safe_attr(el, :to_attr)
           if target
-            attrs = element_attrs(href: "##{escape_html(target)}",
-                                  class: "xref")
+            href = xref_href(target)
             content = render_mixed_inline(el)
+            return content unless href
+
             render_liquid("_link.html.liquid", {
-                            "attrs" => attrs,
+                            "attrs" => element_attrs(href: href,
+                                                     class: "xref"),
                             "content" => content,
                           })
           else
@@ -427,14 +445,17 @@ module Metanorma
             values = safe_attr(node, rule.to)
             next if values.nil?
 
-            Array(values).each { |v| parts << (render_inline_element(v) || "") }
+            Array(values).each do |v|
+              parts << (shadowed_stem?(node, v) ? "" : render_inline_element(v) || "")
+            end
           end
           parts.join
         end
 
         def render_semx_content(element, **_opts)
           parts = []
-          display_attrs = %i[text fmt_xref fmt_eref fmt_origin fmt_link fmt_concept span strong em sup p semx
+          display_attrs = %i[text fmt_xref fmt_eref fmt_origin fmt_link fmt_concept span strong em sup
+                             strike underline smallcap p semx
                              asciimath math sub_child tt_child br_child tab_child
                              stem_child figure_child formula_child sourcecode_child
                              fn_child refterm fmt_preferred ol ul]
@@ -523,8 +544,8 @@ module Metanorma
 
         def render_xref(xref)
           target = safe_attr(xref, :target) || safe_attr(xref, :to_attr)
-          attrs = element_attrs(href: "##{escape_html(target)}",
-                                id: safe_attr(xref, :id))
+          href = xref_href(target)
+          attrs = element_attrs(href: href, id: safe_attr(xref, :id))
           content = render_mixed_inline(xref)
           # Cross-references carry no computed labels in this pipeline, so
           # unresolvable targets keep isodoc's literal "[id]" fallback,
@@ -534,10 +555,31 @@ module Metanorma
                  else
                    "[#{escape_html(target.to_s)}] #{content}"
                  end
+          # Without a link the element still carries its id, which other
+          # references may point at.
+          unless href
+            return text if safe_attr(xref, :id).to_s.empty?
+
+            return render_liquid("_inline_span.html.liquid",
+                                 "attrs" => element_attrs(id: safe_attr(xref, :id)),
+                                 "content" => text)
+          end
+
           render_liquid("_link.html.liquid", {
                           "attrs" => attrs,
                           "content" => text,
                         })
+        end
+
+        # Same-page link URL for a cross-reference target. When a site is
+        # being built, the site's link resolver gives the URL of the page
+        # that holds the target, or nil when there is none (the caller then
+        # writes the text without a link).
+        def xref_href(target)
+          resolver = coordinator.link_resolver
+          return "##{escape_html(target)}" unless resolver
+
+          resolver.href_for(target.to_s)
         end
 
         def render_eref(eref)
@@ -567,12 +609,16 @@ module Metanorma
             # Table-scoped <fn>: the native render shows the reference
             # letter in the cell and lifts the definition into a visible
             # tfoot block (TableFootnote), not an endnote popup.
-            ctx[:fns] << fn
+            #
+            # Several <fn>s may share one definition (same `target`, e.g.
+            # the same footnote letter on many cells); they collapse to
+            # one tfoot entry. Repeat markers get a unique id suffix.
+            number, ref_suffix = table_fn_slot(ctx, fn, label)
             assigns = {
               "attrs" => element_attrs(class: "fn-marker"),
-              "reference_id" => "#{ctx[:scope]}-fnref-#{ctx[:fns].size}",
-              "target_id" => "#{ctx[:scope]}-footnote-#{ctx[:fns].size}",
-              "number" => ctx[:fns].size,
+              "reference_id" => "#{ctx[:scope]}-fnref-#{number}#{ref_suffix}",
+              "target_id" => "#{ctx[:scope]}-footnote-#{number}",
+              "number" => number,
               "label" => escape_html(label.to_s),
               "popup_html" => nil,
             }
@@ -598,6 +644,24 @@ module Metanorma
           render_liquid("_fn_marker.html.liquid", assigns)
         end
 
+        # Assign a table-scoped footnote its tfoot slot. Footnotes sharing a
+        # target reuse one slot; repeat markers get a unique id suffix.
+        def table_fn_slot(ctx, fn, _label)
+          key = Component::FootnoteCollector.identity_key(fn)
+          ctx[:keys] ||= []
+          index = ctx[:keys].index(key)
+          if index.nil?
+            ctx[:fns] << fn
+            ctx[:keys] << key
+            index = ctx[:fns].size - 1
+          end
+          number = index + 1
+          ctx[:uses] ||= Hash.new(0)
+          repeat = ctx[:uses][number]
+          ctx[:uses][number] += 1
+          [number, repeat.zero? ? "" : "-#{repeat + 1}"]
+        end
+
         # The rendered body of a footnote: its paragraphs plus any block
         # children (bibliography notes carry lists).
         def fn_content_html(fn)
@@ -621,8 +685,7 @@ module Metanorma
           fmt = safe_attr(fn, :fmt_fn_label)
           return nil unless fmt
 
-          html = render_mixed_inline(fmt).to_s
-          text = html.gsub(/<[^>]+>/, "").strip
+          text = coordinator.extract_plain_text(fmt).to_s.strip
           text.empty? ? nil : text
         end
 
@@ -649,16 +712,18 @@ module Metanorma
             data_attrs = " data-stem-formats='#{escape_html(source_formats.to_json)}'"
           end
 
+          # An empty <math/> or empty asciimath is not a rendering: the
+          # semantic stem stays visible when this returns nil.
+          math_items = math_items.reject { |m| Array(m.element_order).empty? }
           if math_items.any?
-            content = math_items.map(&:to_xml).join
-            unless content.empty?
-              return render_liquid("_math_container.html.liquid", {
-                                     "data_attrs" => data_attrs,
-                                     "content" => content,
-                                   })
-            end
-          elsif ascii_items.any?
-            text = escape_html(ascii_items.map { |a| a.text.to_s.strip }.join)
+            return render_liquid("_math_container.html.liquid", {
+                                   "data_attrs" => data_attrs,
+                                   "content" => math_items.map(&:to_xml).join,
+                                 })
+          end
+
+          text = escape_html(ascii_items.map { |a| a.text.to_s.strip }.join)
+          unless text.empty?
             return render_liquid("_stem_span.html.liquid", {
                                    "data_attrs" => data_attrs,
                                    "text" => text,
@@ -742,7 +807,7 @@ module Metanorma
                        if coordinator.block_element?(child)
                          coordinator.render(child) || ""
                        else
-                         render_inline_element(child) || ""
+                         shadowed_stem?(node, child) ? "" : render_inline_element(child) || ""
                        end
                      end
           end

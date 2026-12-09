@@ -130,6 +130,11 @@ source_inventory:
     revision: 6df5f2ae8deb4005ee5962e585b6b1bf0f650d4d
     model_registrations: []
 taste_inventory:
+  cie:
+    base: iso
+    publisher: International Commission on Illumination
+    abbreviation: CIE
+    source: data/cie/config.yaml
   csa:
     base: generic
     publisher: Cloud Security Alliance
@@ -371,6 +376,18 @@ rows:
       theme cannot move there, and vsd is deprecated per the flavor map. The render
       leg retires with the theme; restoring it needs the owner to unarchive the gem
       or retire the flavor.
+  cie:
+    kind: taste
+    base: iso
+    publisher: International Commission on Illumination
+    status: parity_pending
+    reason: Taste shipped in metanorma-taste 1.1.37 with flat presentation
+      files (cover.css, htmlcoverpage.html); no HTML theme (theme.yaml) authored
+    gates:
+    - theme authoring (extends iso)
+    - base renderer taste selection/adoption
+    - legacy comparison
+    - browser review
   csa:
     kind: taste
     theme: csa
@@ -604,7 +621,7 @@ limits:
 - UN plenary and GB alternative cover selection remain pending owner contracts.
 baseline_sha256:
   bipm: b8ecfb481908516aee9de1bcf93be23c111a154b3f14c2a814b1400ec46500f6
-  iec: 0603869b7a04c893f31f6ee895d4914844485c0b8740e4dd342d7544f5f0dd03
+  iec: 6e3c956e2ded7cd408c881b1c5b283a87f622c8a64f7aa397949092cc802b96a
   ieee: 6c2ef08417c73471a949513d25d47a9b4897617fa3c2b6d814ecde1a1c488d3d
   ietf: a61232b069ab039f390cc0f4d3c084b32b68cbb6bdf2d252db6eef40359659ae
   iho: 3b6244f37c17d47902c2ada2bac0a42e472c0a0a068aaf9444f2364fc569e1e3

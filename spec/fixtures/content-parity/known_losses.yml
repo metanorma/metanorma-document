@@ -1,0 +1,13 @@
+# Text blocks the new HTML renderer currently loses against legacy isodoc
+# (metanorma-document#114). The spec fails on any other loss and on a listed
+# loss that no longer happens, so this list can only shrink.
+iso_fixture: []
+iso: []
+iec: []
+cc: []
+generic: []
+itu: []
+ogc: []
+jis:
+  - "\u65e5\u672c\u5de5\u696d\u898f\u683c JIS"
+  - "1000:2026(E): 2026"
