@@ -72,4 +72,19 @@ RSpec.describe ContentParity do
       expect(File).not_to exist(path)
     end
   end
+
+  # M3AAWG is upper case on the isodoc side and M3aawg on the model side.
+  # Flavor gems share global state, so the lookup runs in a fresh process.
+  it "finds the modules of an acronym flavor whatever their case" do
+    script = File.expand_path("../../script/content_parity.rb", __dir__)
+    code = <<~RUBY
+      load #{script.inspect}
+      require "metanorma-m3aawg"
+      puts ContentParity.class_name("m3aawg")
+      puts ContentParity.document_root("m3aawg")
+    RUBY
+    out, = Open3.capture2(RbConfig.ruby, "-rbundler/setup", "-e", code)
+    expect(out.lines.map(&:strip))
+      .to eq(["M3AAWG", "Metanorma::M3aawg::Document::Root"])
+  end
 end
