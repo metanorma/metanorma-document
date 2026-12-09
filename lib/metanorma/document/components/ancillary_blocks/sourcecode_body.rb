@@ -32,12 +32,19 @@ module Metanorma
           # Callout markers (`<callout target="...">1</callout>`) are
           # elements inside the listing; they are shown as the literal
           # `<1>` marker, as the legacy isodoc output does.
+          #
+          # Any other element left in the raw markup (isodoc wraps
+          # highlighted text in <span class="highlight">) is presentation,
+          # not listing text: its tags are dropped and its text kept. Real
+          # angle brackets in the listing are entities at this point, so
+          # they are not mistaken for tags.
           def decoded_content
             raw = Array(content).join.gsub(CALLOUT) { "&lt;#{$1}&gt;" }
-            CGI.unescapeHTML(raw)
+            CGI.unescapeHTML(raw.gsub(ELEMENT_TAG, ""))
           end
 
           CALLOUT = %r{<callout\b[^>]*>(.*?)</callout>}m
+          ELEMENT_TAG = %r{</?[A-Za-z][^>]*>}
         end
       end
     end
