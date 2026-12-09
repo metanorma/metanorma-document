@@ -191,8 +191,18 @@ module ContentParity
     require "metanorma/document"
     require "metanorma/html"
     require "metanorma-#{flavor}"
-    root = ::Metanorma.const_get(class_name(flavor))::Document::Root
+    root = document_root(flavor)
     ::Metanorma::Html::Generator.generate(root.from_xml(pres_xml))
+  end
+
+  # The flavor's document model. Plateau ships none: its documents follow
+  # the JIS schema (plateau.rng imports jis.rng), so the JIS model reads them.
+  def document_root(flavor)
+    mod = ::Metanorma.const_get(class_name(flavor))
+    return mod::Document::Root if mod.const_defined?(:Document)
+
+    require "metanorma-jis"
+    ::Metanorma::Jis::Document::Root
   end
 
   # Run one case and never raise: failures are data.
