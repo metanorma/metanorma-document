@@ -53,9 +53,6 @@ RSpec.describe "content parity, new HTML vs legacy isodoc" do
           result["error"] == "LoadError: cannot load such file -- #{gem_name}"
         skip "#{gem_name} is not in the bundle"
       end
-      if flavor == "plateau" && result["status"] == "new-failed"
-        pending "the new renderer cannot load Metanorma::Plateau::Document"
-      end
       expect(result["status"]).to eq("compared"), result["error"].to_s
       expect(result["missing_headings"]).to be_empty
       expect(lost_text(result)).to match_array(known_losses.fetch(flavor))
