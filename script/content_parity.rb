@@ -157,8 +157,13 @@ module ContentParity
 
   # ---- rendering (needs flavor gems; loaded lazily) ------------------------
 
+  # Module name of a flavor. Most are capitalised words (Iso, Plateau), but
+  # acronym flavors use upper case (M3AAWG), so look the loaded constant up
+  # ignoring case before falling back to the capitalised guess.
   def class_name(flavor)
-    flavor.split("-").map(&:capitalize).join
+    guess = flavor.split("-").map(&:capitalize).join
+    found = ::IsoDoc.constants.find { |c| c.to_s.casecmp?(guess) }
+    (found || guess).to_s
   end
 
   def presentation_xml(flavor, adoc_path)
@@ -195,11 +200,28 @@ module ContentParity
     ::Metanorma::Html::Generator.generate(root.from_xml(pres_xml))
   end
 
+  # The flavor's Metanorma module that carries a Document model, matched
+  # ignoring case (the isodoc side may be M3AAWG while the model is M3aawg).
+  def flavor_module(flavor)
+    guess = flavor.split("-").map(&:capitalize).join
+    begin
+      require "metanorma/#{flavor}/document"
+    rescue LoadError
+      nil
+    end
+    ::Metanorma.constants.filter_map do |c|
+      next unless c.to_s.casecmp?(guess)
+
+      mod = ::Metanorma.const_get(c)
+      mod if mod.const_defined?(:Document)
+    end.first
+  end
+
   # The flavor's document model. Plateau ships none: its documents follow
   # the JIS schema (plateau.rng imports jis.rng), so the JIS model reads them.
   def document_root(flavor)
-    mod = ::Metanorma.const_get(class_name(flavor))
-    return mod::Document::Root if mod.const_defined?(:Document)
+    mod = flavor_module(flavor)
+    return mod::Document::Root if mod
 
     require "metanorma-jis"
     ::Metanorma::Jis::Document::Root
