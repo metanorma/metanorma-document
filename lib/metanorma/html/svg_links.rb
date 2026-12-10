@@ -53,6 +53,7 @@ module Metanorma
           [value.start_with?("#") ? value.delete_prefix("#") : nil, :xref]
         end
         return keep(match, value, resolver) if target.nil?
+        return "" if kind == :link && target.empty?
         return relative(match, target, resolver) if kind == :link && Safety.relative?(target) && !target.start_with?("#")
         return "" if kind == :link && !Safety.safe?(target)
 
