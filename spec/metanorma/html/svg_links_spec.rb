@@ -69,12 +69,14 @@ RSpec.describe Metanorma::Html::SvgLinks do
     end
   end
 
-  it "drops a numbered hotspot no svgmap target replaced and counts it apart from file links" do
-    svg = '<svg><a href="7"><rect/></a><a href="12"><circle/></a><a href="7b"><path/></a></svg>'
+  it "drops hotspot keys no svgmap target replaced and counts them apart from file links" do
+    svg = '<svg><a href="7"><rect/></a><a href="12"><circle/></a><a href="unstructured_mesh"><path/></a>' \
+          '<a href="notes/7b.html"><line/></a></svg>'
     out = described_class.call(svg, resolver, "12" => ["scope", :xref])
-    expect(out).to eq('<svg><a><rect/></a><a href="../clauses/1.html#scope"><circle/></a><a href="7b"><path/></a></svg>')
-    expect(resolver.instance_variable_get(:@unmapped)).to eq(["7"])
-    expect(resolver.sourced).to eq(["7b"])
+    expect(out).to eq('<svg><a><rect/></a><a href="../clauses/1.html#scope"><circle/></a><a><path/></a>' \
+                      '<a href="notes/7b.html"><line/></a></svg>')
+    expect(resolver.instance_variable_get(:@unmapped)).to eq(%w[7 unstructured_mesh])
+    expect(resolver.sourced).to eq(["notes/7b.html"])
   end
 
   it "drops source-written blank hyperlinks without counting them as file links" do
