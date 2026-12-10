@@ -25,6 +25,10 @@ module Metanorma
       TAG = /<(?<name>[A-Za-z_][^\s"'<>\/=]*)(?<attributes>(?:\s+[^\s"'<>\/=]+(?:\s*=\s*(?:#{ATTRIBUTE_VALUE}))?)*)\s*\/?>/
       SKIPPED = /<!--.*?-->|<!\[CDATA\[.*?\]\]>/m
       MARKUP = /#{SKIPPED}|#{TAG}/m
+      # An svgmap numbers the hotspots of its diagram ("1", "2", ...) and
+      # replaces each with a target. A number no target replaced is a hotspot
+      # the source never mapped: it leads nowhere, in this site or the old one.
+      UNMAPPED_HOTSPOT = /\A\d+\z/
 
       module_function
 
@@ -65,10 +69,12 @@ module Metanorma
         value.length > 1 && %w[" '].include?(value[0]) && value[-1] == value[0] ? value[1..-2] : value
       end
 
-      # Drop blank or unsafe URLs. Count relative file links and keep them as written.
+      # Drop blank or unsafe URLs and unmapped hotspots (counted apart).
+      # Count relative file links and keep them as written.
       def keep(match, value, resolver)
         return "" if Safety.normalize(value).empty?
         return "" unless Safety.safe?(value)
+        return unmapped(value, resolver) if value.match?(UNMAPPED_HOTSPOT)
 
         return match[0] unless Safety.relative?(value)
 
@@ -77,6 +83,11 @@ module Metanorma
 
         resolver.source_link(value) if resolver.respond_to?(:source_link)
         match[0]
+      end
+
+      def unmapped(value, resolver)
+        resolver.unmapped_hotspot(value) if resolver.respond_to?(:unmapped_hotspot)
+        ""
       end
 
       # A relative file link of a replacement: written as the author gave it.

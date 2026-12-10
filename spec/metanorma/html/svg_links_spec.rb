@@ -18,6 +18,10 @@ RSpec.describe Metanorma::Html::SvgLinks do
         target == "scope" ? "../clauses/1.html#scope" : nil
       end
 
+      def unmapped_hotspot(target)
+        (@unmapped ||= []) << target
+      end
+
       def source_link(target)
         @sourced << target
       end
@@ -63,6 +67,14 @@ RSpec.describe Metanorma::Html::SvgLinks do
       expect(described_class.call(svg, resolver, replacements)).to eq("<svg><a><rect/></a></svg>")
       expect(resolver.sourced).to be_empty
     end
+  end
+
+  it "drops a numbered hotspot no svgmap target replaced and counts it apart from file links" do
+    svg = '<svg><a href="7"><rect/></a><a href="12"><circle/></a><a href="7b"><path/></a></svg>'
+    out = described_class.call(svg, resolver, "12" => ["scope", :xref])
+    expect(out).to eq('<svg><a><rect/></a><a href="../clauses/1.html#scope"><circle/></a><a href="7b"><path/></a></svg>')
+    expect(resolver.instance_variable_get(:@unmapped)).to eq(["7"])
+    expect(resolver.sourced).to eq(["7b"])
   end
 
   it "drops source-written blank hyperlinks without counting them as file links" do
