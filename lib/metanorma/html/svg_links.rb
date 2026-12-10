@@ -25,10 +25,12 @@ module Metanorma
       TAG = /<(?<name>[A-Za-z_][^\s"'<>\/=]*)(?<attributes>(?:\s+[^\s"'<>\/=]+(?:\s*=\s*(?:#{ATTRIBUTE_VALUE}))?)*)\s*\/?>/
       SKIPPED = /<!--.*?-->|<!\[CDATA\[.*?\]\]>/m
       MARKUP = /#{SKIPPED}|#{TAG}/m
-      # An svgmap numbers the hotspots of its diagram ("1", "2", ...) and
-      # replaces each with a target. A number no target replaced is a hotspot
-      # the source never mapped: it leads nowhere, in this site or the old one.
-      UNMAPPED_HOTSPOT = /\A\d+\z/
+      # An svgmap keys the hotspots of its diagram ("1", "2", or a name such
+      # as "unstructured_mesh") and replaces each with a target. A key no
+      # target replaced is a hotspot the source never mapped: a bare token with
+      # no path, extension, fragment or scheme. It leads nowhere, in this site
+      # or the old one, so it is never taken for a file.
+      UNMAPPED_HOTSPOT = %r{\A[^/.#?:\s]+\z}
 
       module_function
 
