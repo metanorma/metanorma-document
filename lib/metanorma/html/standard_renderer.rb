@@ -24,6 +24,8 @@ module Metanorma
                       :render_requirement
       register_render "Metanorma::Document::Components::Blocks::FmtProvision",
                       :render_reqt_component
+      register_render "Metanorma::Document::Components::Blocks::ProvisionDivision",
+                      :render_reqt_component
       register_render "Metanorma::Standoc::Document::Sections::StandardReferencesSection",
                       :render_references_section
       register_render "Metanorma::Standoc::Document::Sections::BibliographySection",
@@ -867,7 +869,15 @@ module Metanorma
           # semantic [SOURCE: …] line would be a duplicate the native
           # titlepage never emits.
           unless fmt_definition_carries_source?(term)
-            term.source&.each { |src| parts << (render_term_source(src) || "") }
+            # isodoc joins the sources of one term into a single
+            # "[SOURCE: A; B]" line.
+            sources = Array(term.source).filter_map do |src|
+              term_source_content(src)
+            end
+            unless sources.empty?
+              parts << render_liquid("_term_source.html.liquid",
+                                     { "content" => sources.join("; ") })
+            end
             safe_attr(term, :termsource)&.each do |source|
               parts << (render_term_source_element(source) || "")
             end
@@ -1072,6 +1082,14 @@ module Metanorma
       end
 
       def render_term_source(source, **_opts)
+        content = term_source_content(source)
+        return nil unless content
+
+        render_liquid("_term_source.html.liquid", { "content" => content })
+      end
+
+      # The text of one term source, without the "[SOURCE: ]" wrapper.
+      def term_source_content(source)
         return nil unless source
 
         parts = []
@@ -1089,11 +1107,10 @@ module Metanorma
           # falling back to the citeas anchor.
           display = Array(safe_attr(origin, :content)).join.strip
           display = citeas.to_s if display.empty? && citeas && !citeas.to_s.empty?
-          parts << if !display.empty? && bibitemid && !bibitemid.to_s.empty?
+          href = bibitemid.to_s.empty? ? nil : internal_href(bibitemid)
+          parts << if !display.empty? && href
                      render_liquid("_link.html.liquid", {
-                                     "attrs" => element_attrs(
-                                       href: "##{escape_html(bibitemid.to_s)}", class: "bibref",
-                                     ),
+                                     "attrs" => element_attrs(href: href, class: "bibref"),
                                      "content" => escape_html(display),
                                    })
                    elsif !display.empty?
@@ -1113,9 +1130,7 @@ module Metanorma
           parts << (render_mixed_inline(source) || "")
         end
 
-        render_liquid("_term_source.html.liquid", {
-                        "content" => parts.join,
-                      })
+        parts.join
       end
 
       def render_term_source_element(element)
@@ -1134,10 +1149,33 @@ module Metanorma
       # "Revision History" clauses): trailing display clauses rendered
       # like any other clause content.
       def render_colophon(colophon, **_opts)
+        @colophon_rendered = true
         parts = Array(colophon.clause).filter_map do |clause|
           render(clause)
         end
         parts.join
+      end
+
+      # Flavor renderers that assemble the document themselves (the ISO
+      # renderer and the flavors built on it) never walk the root's
+      # colophon, so its clauses were lost. Every such assembly closes
+      # with the footnotes section, so the colophon not yet rendered is
+      # emitted just before it, after the bibliography and annexes where
+      # the document places it. A renderer that already rendered the
+      # colophon emits nothing twice.
+      def render_footnotes_section
+        colophon = render_unrendered_colophon
+        footnotes = super
+        return footnotes if colophon.empty?
+
+        "#{colophon}#{footnotes}"
+      end
+
+      def render_unrendered_colophon
+        colophon = @document.respond_to?(:colophon) ? @document.colophon : nil
+        return "" if colophon.nil? || @colophon_rendered
+
+        render(colophon).to_s
       end
 
       def render_bibliography(bib, level: 1, **_opts)

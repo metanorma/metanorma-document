@@ -24,6 +24,8 @@ module Metanorma
     autoload :Labeller, "metanorma/html/labeller"
     autoload :RendererDelegation, "metanorma/html/renderer_delegation"
     autoload :Renderers, "metanorma/html/renderers"
+    autoload :SitePage, "metanorma/html/site_page"
+    autoload :SvgLinks, "metanorma/html/svg_links"
     autoload :Theme, "metanorma/html/theme"
     autoload :ThemeLogo, "metanorma/html/theme_logo"
     autoload :ThemeLogoSlot, "metanorma/html/theme_logo_slot"

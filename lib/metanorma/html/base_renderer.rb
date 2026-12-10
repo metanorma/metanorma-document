@@ -137,6 +137,8 @@ module Metanorma
         def render_full_block_children(...) = @renderer.render_full_block_children(...)
         def render_label_paragraph(...) = @renderer.render_label_paragraph(...)
         def fmt_name_text(...) = @renderer.fmt_name_text(...)
+        def footnote_label_text(...) = @renderer.footnote_label_text(...)
+        def fn_content_html(...) = @renderer.fn_content_html(...)
       end
 
       def renderer_context
@@ -147,7 +149,14 @@ module Metanorma
 
       # The LADL labeling result for this document, when a labeling
       # profile is configured (Metanorma::Html::Labeller or nil).
-      attr_accessor :labeller
+      attr_accessor :labeller, :link_resolver
+
+      # The one answer to "where does a link to this id go?", for every
+      # renderer path that writes an internal link: the raw URL (the caller
+      # escapes it once), or nil when a site has no page with that id.
+      def internal_href(target)
+        link_resolver ? link_resolver.href_for(target.to_s) : "##{target}"
+      end
 
       def generate_full_document(document, theme: nil, headless: false,
         labeller_profile: nil, labeller_labels: {}, **)
@@ -193,6 +202,7 @@ module Metanorma
         @index_term_collector = Component::IndexTermCollector.new
         @footnote_collector = Component::FootnoteCollector.new
         @front_matter_routing = false
+        @colophon_rendered = false
         @table_footnote_sequence = 0
         @current_section_id = nil
         @current_section_number = nil
