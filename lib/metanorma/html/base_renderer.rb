@@ -543,6 +543,9 @@ module Metanorma
                              :render_underline
       register_inline_render Metanorma::Document::Components::TextElements::StrikeElement,
                              :render_strike
+      # Change markup: isodoc prints <add>/<del> as these spans.
+      register_inline_render Metanorma::Document::Elements::Add, :render_addition
+      register_inline_render Metanorma::Document::Elements::Del, :render_deletion
       register_inline_render Metanorma::Document::Components::Inline::BrElement,
                              :render_br
       register_inline_render Metanorma::Document::Components::TextElements::RubyElement,
@@ -742,6 +745,8 @@ module Metanorma
       def render_small_caps(el) = @inline_renderer.render_small_caps(el)
       def render_underline(el) = @inline_renderer.render_underline(el)
       def render_strike(el) = @inline_renderer.render_strike(el)
+      def render_addition(el) = @inline_renderer.render_inline_tag("span", el, class: "addition")
+      def render_deletion(el) = @inline_renderer.render_inline_tag("span", el, class: "deletion")
       def render_br(*) = @inline_renderer.render_br
       def render_ruby(el) = @inline_renderer.render_ruby(el)
       def render_tab(*) = @inline_renderer.render_tab
