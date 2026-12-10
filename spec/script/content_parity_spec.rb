@@ -73,6 +73,11 @@ RSpec.describe ContentParity do
     end
   end
 
+  it "finds the IsoDoc module of an acronym flavor" do
+    stub_const("IsoDoc::HOUSEX", Module.new)
+    expect(described_class.class_name("housex")).to eq("HOUSEX")
+  end
+
   it "builds a markdown table" do
     md = described_class.markdown([{ "flavor" => "f", "case" => "c",
                                      "status" => "new-failed",

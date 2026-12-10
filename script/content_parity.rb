@@ -157,8 +157,13 @@ module ContentParity
 
   # ---- rendering (needs flavor gems; loaded lazily) ------------------------
 
+  # IsoDoc module of a flavor. Most are capitalised words (Iso, Plateau);
+  # acronym flavors use upper case (MPFA, M3AAWG), so match the loaded
+  # constant ignoring case before falling back to the capitalised guess.
   def class_name(flavor)
-    flavor.split("-").map(&:capitalize).join
+    guess = flavor.split("-").map(&:capitalize).join
+    found = ::IsoDoc.constants.find { |c| c.to_s.casecmp?(guess) }
+    (found || guess).to_s
   end
 
   def presentation_xml(flavor, adoc_path)
