@@ -205,6 +205,12 @@ module ContentParity
   # falls through to its base). Raises when the flavor registers none,
   # instead of reading the XML through another flavor's model.
   def document_root(flavor)
+    begin
+      # Some flavors register their model only from this file.
+      require "metanorma/#{flavor}/document"
+    rescue LoadError
+      nil
+    end
     root = ::Metanorma::Core::Flavors.model_root_class_for(flavor.to_sym)
     root or raise ArgumentError,
                   "no document model registered for flavor #{flavor}"
