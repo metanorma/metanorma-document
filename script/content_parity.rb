@@ -191,8 +191,18 @@ module ContentParity
     require "metanorma/document"
     require "metanorma/html"
     require "metanorma-#{flavor}"
-    root = ::Metanorma.const_get(class_name(flavor))::Document::Root
-    ::Metanorma::Html::Generator.generate(root.from_xml(pres_xml))
+    ::Metanorma::Html::Generator.generate(document_root(flavor)
+      .from_xml(pres_xml))
+  end
+
+  # The document model the engine itself uses for the flavor: the first
+  # model root on its chain in the metanorma-core flavor table (a taste
+  # falls through to its base). Raises when the flavor registers none,
+  # instead of reading the XML through another flavor's model.
+  def document_root(flavor)
+    root = ::Metanorma::Core::Flavors.model_root_class_for(flavor.to_sym)
+    root or raise ArgumentError,
+                  "no document model registered for flavor #{flavor}"
   end
 
   # Run one case and never raise: failures are data.
