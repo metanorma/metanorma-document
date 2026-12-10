@@ -51,6 +51,8 @@ RSpec.describe Metanorma::Html::SvgLinks do
   {
     "a target with no replacement element" => '<target href="q"/>',
     "a link replacement with an empty target" => '<target href="q"><link target=""/></target>',
+    "a link replacement with a whitespace target" => '<target href="q"><link target="   "/></target>',
+    "a link replacement with an encoded space target" => '<target href="q"><link target="&#32;"/></target>',
   }.each do |description, target|
     it "drops the hyperlink for #{description}" do
       svgmap = Metanorma::Document::Components::AncillaryBlocks::SvgmapElement
@@ -61,6 +63,13 @@ RSpec.describe Metanorma::Html::SvgLinks do
       expect(described_class.call(svg, resolver, replacements)).to eq("<svg><a><rect/></a></svg>")
       expect(resolver.sourced).to be_empty
     end
+  end
+
+  it "drops source-written blank hyperlinks without counting them as file links" do
+    svg = '<svg><a href="  "><rect/></a><a href="&#9;"><circle/></a></svg>'
+
+    expect(described_class.call(svg, resolver)).to eq("<svg><a><rect/></a><a><circle/></a></svg>")
+    expect(resolver.sourced).to be_empty
   end
 
   it "routes an xref replacement and an eref replacement through the resolver" do
