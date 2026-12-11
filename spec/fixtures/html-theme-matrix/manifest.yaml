@@ -1,16 +1,11 @@
 schema: 1
 baseline_themes:
 - bipm
-- cc
-- icc
 - iec
-- ieee
 - ietf
 - iho
 - iso
-- itu
 - ogc
-- pdfa
 - ribose
 source_inventory:
   metanorma-bipm:
@@ -80,7 +75,7 @@ source_inventory:
   metanorma-m3aawg:
     revision: 141bcc472288d97e3115c310240606b48fbbf519
     model_registrations:
-    - m3d
+    - m3aawg
   metanorma-mbxif:
     revision: 75b4c68df188664c1f148ee53e5715a70a1f2b1f
     model_registrations: []
@@ -209,18 +204,6 @@ taste_inventory:
     abbreviation: WMO
     source: data/wmo/config.yaml
 rows:
-  cie:
-    kind: taste
-    base: iso
-    publisher: International Commission on Illumination
-    status: parity_pending
-    reason: Taste shipped in metanorma-taste 1.1.37 with flat presentation
-      files (cover.css, htmlcoverpage.html); no HTML theme (theme.yaml) authored
-    gates:
-    - theme authoring (extends iso)
-    - base renderer taste selection/adoption
-    - legacy comparison
-    - browser review
   bipm:
     kind: flavor
     theme: bipm
@@ -231,8 +214,8 @@ rows:
     - browser review
   bsi:
     kind: flavor
-    theme: bsi
     status: parity_pending
+    reason: Theme homed in metanorma-bsi (metanorma-document#219)
     gates:
     - flavor model/renderer adoption
     - legacy comparison
@@ -247,8 +230,8 @@ rows:
     - browser review
   gb:
     kind: flavor
-    theme: gb
     status: parity_pending
+    reason: Theme homed in metanorma-gb (metanorma-document#219)
     gates:
     - flavor model/renderer adoption
     - legacy comparison
@@ -313,6 +296,8 @@ rows:
     kind: flavor
     theme: jis
     status: parity_pending
+    reason: Theme homed in metanorma-jis (metanorma-document#219); the
+      engine copy is stripped
     gates:
     - flavor model/renderer adoption
     - legacy comparison
@@ -321,22 +306,24 @@ rows:
     kind: flavor
     theme: m3aawg
     status: parity_pending
+    reason: Theme homed in metanorma-m3aawg (metanorma-document#219); the
+      engine copy is stripped
     gates:
     - flavor model/renderer adoption
     - legacy comparison
     - browser review
   mpfa:
     kind: flavor
-    theme: mpfa
     status: parity_pending
+    reason: Deprecated flavor per the flavor map; theme pruned (55a1fce, 2026-11-27)
     gates:
     - flavor model/renderer adoption
     - legacy comparison
     - browser review
   nist:
     kind: flavor
-    theme: nist
     status: parity_pending
+    reason: Theme homed in metanorma-nist (metanorma-document#219)
     gates:
     - flavor model/renderer adoption
     - legacy comparison
@@ -367,15 +354,14 @@ rows:
     - browser review
   un:
     kind: flavor
-    theme: un
     status: parity_pending
+    reason: Theme homed in metanorma-un (metanorma-document#219)
     gates:
     - flavor model/renderer adoption
     - legacy comparison
     - browser review
   vsd:
     kind: flavor
-    theme: vsd
     status: parity_pending
     gates:
     - flavor model/renderer adoption
@@ -383,12 +369,34 @@ rows:
     - browser review
     source_resolution: metanorma-vsd source registers VG processor; vg is an explicit
       theme alias.
+    reason: Theme pruned from the engine with the asset-free strip (metanorma-document#219).
+      The flavor's gem home metanorma/metanorma-vg is archived read-only, so the
+      theme cannot move there, and vsd is deprecated per the flavor map. The render
+      leg retires with the theme; restoring it needs the owner to unarchive the gem
+      or retire the flavor.
+  cie:
+    kind: taste
+    base: iso
+    publisher: International Commission on Illumination
+    status: parity_pending
+    reason: Taste shipped in metanorma-taste 1.1.37 with flat presentation
+      files (cover.css, htmlcoverpage.html); no HTML theme (theme.yaml) authored
+    gates:
+    - theme authoring (extends iso)
+    - base renderer taste selection/adoption
+    - legacy comparison
+    - browser review
   csa:
     kind: taste
     theme: csa
     base: generic
     publisher: Cloud Security Alliance
     status: parity_pending
+    reason: Theme homed in the metanorma-taste data dir (owner ruling
+      2026-12-01 - csa is a taste, KEEP not retired) - theme.yaml plus
+      templates are byte-identical to the engine copies they replace,
+      the cover mark was already homed under data/csa/assets/; the
+      engine copy is stripped
     gates:
     - base renderer taste selection/adoption
     - legacy comparison
@@ -425,11 +433,12 @@ rows:
     - browser review
   evs:
     kind: taste
-    theme: evs
     base: iso
     publisher: Estonian Centre for Standardisation and Accreditation
     status: parity_pending
+    reason: Taste shipped in metanorma-taste 1.1.19; no HTML theme authored in data/themes yet
     gates:
+    - theme authoring (extends iso)
     - base renderer taste selection/adoption
     - legacy comparison
     - browser review
@@ -481,6 +490,12 @@ rows:
     base: iso
     publisher: International Organization of Legal Metrology
     status: parity_pending
+    reason: Theme homed in the metanorma-oiml flavor gem
+      (lib/metanorma/oiml/themes/oiml/, registered at gem load, >= 0.1.8;
+      owner ruling 2026-12-01 closing metanorma-oiml#92 and
+      metanorma-taste#362) - oiml is a proper flavor, not a taste; the
+      engine copy is stripped and the transient taste data-dir home is
+      retired in metanorma-taste >= 1.1.31
     gates:
     - base renderer taste selection/adoption
     - legacy comparison
@@ -491,6 +506,12 @@ rows:
     base: oiml
     publisher: OIML Certification System
     status: parity_pending
+    reason: Theme homed in the metanorma-taste data dir (owner ruling
+      2026-12-01 - a taste of oiml; the earlier "no theme home exists"
+      flag was wrong - data/oiml-cs carried the taste layout, only the
+      theme files were missing) - theme.yaml (extends oiml, resolved in
+      the metanorma-oiml gem home) plus templates are byte-identical to
+      the engine copies; the engine copy is stripped
     gates:
     - base renderer taste selection/adoption
     - legacy comparison
@@ -501,6 +522,8 @@ rows:
     base: ribose
     publisher: PDF Association
     status: parity_pending
+    reason: Theme homed in the metanorma-taste data dir (metanorma-document#219);
+      the engine copy and the dead flat pdfa.yaml shadow are stripped
     gates:
     - base renderer taste selection/adoption
     - legacy comparison
@@ -521,43 +544,47 @@ rows:
     base: iho
     publisher: World Meteorological Organization
     status: parity_pending
+    reason: Theme homed in the metanorma-taste data dir (metanorma-taste#344
+      records body + the templates landed with the strip); the engine copy
+      is stripped
     gates:
     - base renderer taste selection/adoption
     - legacy comparison
     - browser review
   csd:
     kind: alias
-    theme: csd
     target: cc
     status: parity_pending
+    reason: Renamed to cc; cc carries the renderable theme, csd theme pruned
+      (single-name SSOT, 2026-11-30)
     gates:
     - canonical flavor parity
   m3d:
     kind: alias
-    theme: m3d
     target: m3aawg
     status: parity_pending
+    reason: Renamed to m3aawg; m3aawg carries the renderable theme, m3d theme pruned (55a1fce, 2026-11-27)
     gates:
     - canonical flavor parity
   mpfd:
     kind: alias
-    theme: mpfd
     target: mpfa
     status: parity_pending
+    reason: Alias of deprecated mpfa; theme pruned (55a1fce, 2026-11-27)
     gates:
     - canonical flavor parity
   csand:
     kind: alias
-    theme: csand
     target: csa
     status: parity_pending
+    reason: Superseded by csa (fuller assets and templates live there); theme pruned (55a1fce, 2026-11-27)
     gates:
     - canonical flavor parity
   vg:
     kind: alias
-    theme: vg
     target: vsd
     status: parity_pending
+    reason: Deprecated flavor per the flavor map; theme pruned (55a1fce, 2026-11-27)
     gates:
     - canonical flavor parity
   mko:
@@ -592,16 +619,11 @@ limits:
 - UN plenary and GB alternative cover selection remain pending owner contracts.
 baseline_sha256:
   bipm: b8ecfb481908516aee9de1bcf93be23c111a154b3f14c2a814b1400ec46500f6
-  cc: d626fb8dc45e762bd678ee27d96fdf5281b42da54d06df93b8a6fc35208b9126
-  icc: c13d72e293c4ab3d1f60a5fbccde3c398a4e8aa6282e3007a9e8c3e483f9a6fd
-  iec: edf23dde6368aefbbd8617a83a4a6084c335d5467b51da6482adc249dc748a87
-  ieee: 6c2ef08417c73471a949513d25d47a9b4897617fa3c2b6d814ecde1a1c488d3d
+  iec: 6e3c956e2ded7cd408c881b1c5b283a87f622c8a64f7aa397949092cc802b96a
   ietf: a61232b069ab039f390cc0f4d3c084b32b68cbb6bdf2d252db6eef40359659ae
   iho: 3b6244f37c17d47902c2ada2bac0a42e472c0a0a068aaf9444f2364fc569e1e3
-  iso: e56071d329984b8d51c89532ed0b56688d6cb878606f753013766c06c1c0bb48
-  itu: 15caea04a3ef4b85b23c99c8e0fedd4f5b2233774468bbdbc858b86fee7d772c
+  iso: cffc8a4cfafcc2444fc48d40357ae161c463da9ac6e4c981e9aec84f9e3d0025
   ogc: d1f0d1c94d810131a9eefb10aa6c01fdab3ff5103a6fa05626a8e2aeda44f7b6
-  pdfa: 1b46f81d8708a7d70e689fb2baa22ce0b43907d757727e2c492b841559b4828c
   ribose: 41d29779e2ed5a7ad1e84ebdce0ebce540cb433bb90a97d5093400841eb8c276
 legacy_template_gates:
 - source: metanorma-bipm/lib/isodoc/bipm/html/html_bipm_intro.html

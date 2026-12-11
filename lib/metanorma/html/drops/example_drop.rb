@@ -14,7 +14,7 @@ module Metanorma
 
           content_html = renderer.render_full_block_children(
             example,
-            first_paragraph_label: label,
+            first_paragraph_label: renderer.escape_html(label),
             first_paragraph_label_class: LABEL_CLASS,
           ) || ""
 

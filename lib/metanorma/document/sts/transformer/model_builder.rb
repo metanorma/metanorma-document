@@ -222,15 +222,17 @@ module Metanorma
           def disp_quote(id: nil, paragraph: [], attribution: nil)
             ::Sts::NisoSts::DispQuote.new do |q|
               q.id = id if id
-              q.attribution = attribution if attribution
               Array(paragraph).each { |p| q.paragraphs p }
+              # NISO STS attribution is display back matter, after the body.
+              q.attrib = [attribution] if attribution
             end
           end
 
-          def ref_list(content_type: nil, title: nil, ref: [])
+          def ref_list(content_type: nil, title: nil, paragraph: [], ref: [])
             ::Sts::NisoSts::ReferenceList.new.tap do |rl|
               rl.content_type = content_type if content_type
               rl.title = ::Sts::NisoSts::Title.new(content: [title]) if title
+              rl.paragraph = Array(paragraph) if paragraph&.any?
               rl.ref = Array(ref) if ref&.any?
             end
           end

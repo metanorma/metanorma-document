@@ -1,10 +1,15 @@
 # frozen_string_literal: true
 
-require "liquid"
-require "metanorma-core"
-
 module Metanorma
   module Html
+    # The requires live inside the namespace so the module exists before
+    # metanorma-core loads: metanorma-core self-registers metanorma-taste,
+    # which requires this file back — when this file is the load entry, a
+    # mid-load re-require would otherwise hand the taste gem a
+    # Metanorma::Html that does not exist yet.
+    require "liquid"
+    require "metanorma-core"
+
     unless defined?(TEMPLATES_ROOT)
       TEMPLATES_ROOT = File.join(__dir__, "html", "templates")
 
@@ -16,8 +21,12 @@ module Metanorma
     autoload :BaseRenderer, "metanorma/html/base_renderer"
     autoload :Concerns, "metanorma/html/concerns"
     autoload :Generator, "metanorma/html/generator"
+    autoload :LabelProfile, "metanorma/html/label_profile"
+    autoload :Labeller, "metanorma/html/labeller"
     autoload :RendererDelegation, "metanorma/html/renderer_delegation"
     autoload :Renderers, "metanorma/html/renderers"
+    autoload :SitePage, "metanorma/html/site_page"
+    autoload :SvgLinks, "metanorma/html/svg_links"
     autoload :Theme, "metanorma/html/theme"
     autoload :ThemeLogo, "metanorma/html/theme_logo"
     autoload :ThemeLogoSlot, "metanorma/html/theme_logo_slot"

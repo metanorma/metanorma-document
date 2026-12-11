@@ -8,9 +8,13 @@ module Metanorma
           @coordinator = coordinator
         end
 
-        def walk_ordered(node, allow_filter: nil)
+        # The block is inspected (not just forwarded), so the parameter
+        # stays named: anonymous & forwarding cannot reference block.
+        def walk_ordered(node, allow_filter: nil, &block)
           return false unless node.is_a?(Lutaml::Model::Serializable)
-          return false unless node.element_order.is_a?(Array) && !node.element_order.empty?
+          unless node.element_order.is_a?(Array) && !node.element_order.empty?
+            return walk_declared_order(node, allow_filter, &block)
+          end
 
           xml_mapping = node.class.mappings_for(:xml, node.lutaml_register)
           return false unless xml_mapping
@@ -27,10 +31,10 @@ module Metanorma
 
             if el.text?
               text = el.text_content
-              yield :text, text if text && block_given?
+              yield :text, text if text && block
             elsif el.element?
               if el.name == "tab"
-                yield :tab, nil if block_given?
+                yield :tab, nil if block
                 next
               end
 
@@ -47,7 +51,40 @@ module Metanorma
                     else
                       coll
                     end
-              yield :element, obj if obj && block_given?
+              yield :element, obj if obj && block
+            end
+          end
+          true
+        end
+
+        # Models that declare neither mixed nor ordered content capture no
+        # element_order (lutaml-model records document order only for
+        # mixed/ordered mappings) — the term <fmt-definition> container
+        # and its <semx> slice, requirement components. Their declared
+        # element-mapping order is the document order the parse filled,
+        # so walk the mapping instead of silently returning nothing.
+        def walk_declared_order(node, allow_filter, &block)
+          xml_mapping = node.class.mappings_for(:xml, node.lutaml_register)
+          return false unless xml_mapping
+
+          content_rule = xml_mapping.content_mapping
+          if content_rule && block
+            Array(safe_attr(node, content_rule.to)).each do |text|
+              yield :text, text if text.is_a?(String)
+            end
+          end
+
+          return true unless block
+
+          xml_mapping.mapping_elements_hash.each_value do |rules|
+            Array(rules).each do |rule|
+              next if allow_filter && !allow_filter.include?(rule.to)
+
+              Array(safe_attr(node, rule.to)).each do |child|
+                next unless child.is_a?(Lutaml::Model::Serializable)
+
+                yield :element, child
+              end
             end
           end
           true
@@ -129,11 +166,18 @@ module Metanorma
           end
         end
 
-        # A presentation <fmt-stem> restates the semantic <stem> that
-        # precedes it; rendering both prints every formula twice.
+        # A presentation <fmt-stem> restates the semantic <stem> its <semx>
+        # names as its source; rendering both prints that formula twice. The
+        # stem is hidden only when that replacement actually renders, so
+        # suppression and rendering cannot disagree.
         def shadowed_stem?(node, element)
-          element.is_a?(Metanorma::Document::Components::Inline::StemInlineElement) &&
-            node.respond_to?(:fmt_stem) && !Array(node.fmt_stem).empty?
+          return false unless element.is_a?(Metanorma::Document::Components::Inline::StemInlineElement) &&
+            node.respond_to?(:fmt_stem)
+
+          id = safe_attr(element, :id)
+          !id.nil? && Array(node.fmt_stem).any? do |fmt|
+            Array(fmt.semx).first&.source == id && !render_fmt_stem(fmt).nil?
+          end
         end
 
         def render_ordered_inline(node)
@@ -191,6 +235,15 @@ module Metanorma
 
         def render_strike(el)
           render_inline_tag("s", el)
+        end
+
+        # Change marks (amendment text): the classes the old HTML used.
+        def render_add(el)
+          render_inline_tag("ins", el, class: "addition")
+        end
+
+        def render_del(el)
+          render_inline_tag("del", el, class: "deletion")
         end
 
         def render_br(*)
@@ -288,11 +341,13 @@ module Metanorma
         def render_fmt_xref(el)
           target = safe_attr(el, :target) || safe_attr(el, :to_attr)
           if target
-            attrs = element_attrs(href: "##{escape_html(target)}",
-                                  class: "xref")
+            href = xref_href(target)
             content = render_mixed_inline(el)
+            return content unless href
+
             render_liquid("_link.html.liquid", {
-                            "attrs" => attrs,
+                            "attrs" => element_attrs(href: href,
+                                                     class: "xref"),
                             "content" => content,
                           })
           else
@@ -406,12 +461,20 @@ module Metanorma
           parts.join
         end
 
-        def render_semx_content(element, **_opts)
+        def render_semx_content(element, **)
+          number = coordinator.kaleidl_autonum(element)
+          return escape_html(number) if number
+
+          render_semx_parts(element)
+        end
+
+        def render_semx_parts(element)
           parts = []
-          display_attrs = %i[text fmt_xref fmt_link fmt_concept span strong em sup p semx
+          display_attrs = %i[text fmt_xref fmt_eref fmt_origin fmt_link fmt_concept span strong em sup
+                             strike underline add del smallcap string_child p semx
                              asciimath math sub_child tt_child br_child tab_child
                              stem_child figure_child formula_child sourcecode_child
-                             fn_child refterm fmt_preferred ol ul]
+                             fn_child refterm fmt_preferred ol ul table]
           label_stripped = false
 
           walked = walk_ordered(element,
@@ -479,7 +542,19 @@ module Metanorma
 
         def render_link(link)
           target = safe_attr(link, :target) || safe_attr(link, :href)
-          attrs = element_attrs(href: target, id: safe_attr(link, :id))
+          resolver = coordinator.link_resolver
+          member = resolver.member_link(target) if resolver.respond_to?(:member_link)
+          resolver&.source_link(target) unless member
+          # A link to "#id" is internal, so a site routes it to the page; a
+          # file link to another member of the collection goes to its page.
+          href = if member
+                   member.href
+                 elsif target.to_s.start_with?("#")
+                   coordinator.internal_href(target.to_s.delete_prefix("#"))
+                 else
+                   target
+                 end
+          attrs = element_attrs(href: href, id: safe_attr(link, :id))
           inner = render_mixed_inline(link)
           if inner && !inner.strip.empty?
             render_liquid("_link.html.liquid", {
@@ -497,8 +572,8 @@ module Metanorma
 
         def render_xref(xref)
           target = safe_attr(xref, :target) || safe_attr(xref, :to_attr)
-          attrs = element_attrs(href: "##{escape_html(target)}",
-                                id: safe_attr(xref, :id))
+          href = xref_href(target)
+          attrs = element_attrs(href: href, id: safe_attr(xref, :id))
           content = render_mixed_inline(xref)
           # Cross-references carry no computed labels in this pipeline, so
           # unresolvable targets keep isodoc's literal "[id]" fallback,
@@ -508,13 +583,33 @@ module Metanorma
                  else
                    "[#{escape_html(target.to_s)}] #{content}"
                  end
+          # Without a link the element still carries its id, which other
+          # references may point at.
+          unless href
+            return text if safe_attr(xref, :id).to_s.empty?
+
+            return render_liquid("_inline_span.html.liquid",
+                                 "attrs" => element_attrs(id: safe_attr(xref, :id)),
+                                 "content" => text)
+          end
+
           render_liquid("_link.html.liquid", {
                           "attrs" => attrs,
                           "content" => text,
                         })
         end
 
+        # Same-page link URL for a cross-reference target. When a site is
+        # being built, the site's link resolver gives the URL of the page
+        # that holds the target, or nil when there is none (the caller then
+        # writes the text without a link).
+        def xref_href(target)
+          coordinator.internal_href(target)
+        end
+
         def render_eref(eref)
+          # A citation is text, not a link; the site only checks its target.
+          coordinator.link_resolver&.cite(safe_attr(eref, :bibitemid))
           citeas = safe_attr(eref, :citeas)
           content = render_mixed_inline(eref)
           if !content.empty?
@@ -522,6 +617,15 @@ module Metanorma
           elsif citeas
             escape_html(citeas)
           end
+        end
+
+        # The rendered citation twins (fmt-eref/fmt-origin): the
+        # bibliographic reference left as citation text in presentation
+        # XML — no URL or bib entry to link to, so native output shows
+        # the citation text itself (its citeas when the element is
+        # empty).
+        def render_fmt_eref(eref)
+          render_eref(eref)
         end
 
         def render_fn(fn)
@@ -569,8 +673,8 @@ module Metanorma
 
         # Assign a table-scoped footnote its tfoot slot. Footnotes sharing a
         # target reuse one slot; repeat markers get a unique id suffix.
-        def table_fn_slot(ctx, fn, label)
-          key = safe_attr(fn, :target) || label.to_s
+        def table_fn_slot(ctx, fn, _label)
+          key = Component::FootnoteCollector.identity_key(fn)
           ctx[:keys] ||= []
           index = ctx[:keys].index(key)
           if index.nil?
@@ -635,16 +739,18 @@ module Metanorma
             data_attrs = " data-stem-formats='#{escape_html(source_formats.to_json)}'"
           end
 
+          # An empty <math/> or empty asciimath is not a rendering: the
+          # semantic stem stays visible when this returns nil.
+          math_items = math_items.reject { |m| Array(m.element_order).empty? }
           if math_items.any?
-            content = math_items.map(&:to_xml).join
-            unless content.empty?
-              return render_liquid("_math_container.html.liquid", {
-                                     "data_attrs" => data_attrs,
-                                     "content" => content,
-                                   })
-            end
-          elsif ascii_items.any?
-            text = escape_html(ascii_items.map { |a| a.text.to_s.strip }.join)
+            return render_liquid("_math_container.html.liquid", {
+                                   "data_attrs" => data_attrs,
+                                   "content" => math_items.map(&:to_xml).join,
+                                 })
+          end
+
+          text = escape_html(ascii_items.map { |a| a.text.to_s.strip }.join)
+          unless text.empty?
             return render_liquid("_stem_span.html.liquid", {
                                    "data_attrs" => data_attrs,
                                    "text" => text,

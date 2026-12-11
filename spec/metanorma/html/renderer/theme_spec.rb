@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require "spec_helper"
-require "yaml"
 require "metanorma/html/theme"
 require "fileutils"
 require "tmpdir"
@@ -46,9 +45,14 @@ RSpec.describe Metanorma::Html::Theme do
 
   describe ".load" do
     context "with unknown flavor" do
-      it "rejects an unknown theme" do
+      it "rejects an unknown theme, listing the available themes" do
         expect { described_class.load(:nonexistent) }
-          .to raise_error(ArgumentError, /Unknown HTML theme/)
+          .to raise_error(ArgumentError) do |error|
+            expect(error.message).to include("Unknown HTML theme: nonexistent")
+            expect(error.message).to include("available themes:")
+            expect(error.message).to include("iso")
+            expect(error.message).to include("m3aawg")
+          end
       end
     end
 
@@ -80,11 +84,12 @@ RSpec.describe Metanorma::Html::Theme do
     context "ISO theme" do
       let(:theme) { described_class.load(:iso) }
 
-      it "has the primary color from the installed iso gem theme" do
-        iso_theme = File.join(Gem.loaded_specs.fetch("metanorma-iso").full_gem_path,
-                              "lib/metanorma/iso/themes/iso/theme.yaml")
-        expect(theme.primary)
-          .to eq(YAML.safe_load_file(iso_theme).fetch("primary"))
+      it "parses a typed primary color" do
+        # The value itself belongs to the flavor: metanorma-iso owns the
+        # registry theme and moved the default to the ISO/IEC Directives
+        # house style (the previous default is its iso-legacy theme), so
+        # assert the typed field, not a color.
+        expect(theme.primary).to match(/\A#[0-9a-fA-F]{6}\z/)
       end
 
       it "has publisher metadata" do
@@ -335,9 +340,17 @@ RSpec.describe Metanorma::Html::Theme do
       expect(theme.theme_dir).to be_nil
     end
 
-    it "rejects an unknown flavor" do
+    it "rejects an unknown flavor, listing the themes it can see" do
+      flat_dir = File.join(Dir.tmpdir, "metanorma_flat_theme_#{Process.pid}")
+      FileUtils.mkdir_p(flat_dir)
+      File.write(File.join(flat_dir, "flatflavor.yaml"),
+                 { "primary" => "#123456" }.to_yaml)
+      stub_const("Metanorma::Html::Theme::THEMES_DIR", flat_dir)
       expect { described_class.load(:nonexistent) }
-        .to raise_error(ArgumentError, /Unknown HTML theme/)
+        .to raise_error(ArgumentError) do |error|
+          expect(error.message).to include("Unknown HTML theme: nonexistent")
+          expect(error.message).to match(/available themes:.*\bflatflavor\b/)
+        end
     end
   end
 
@@ -451,6 +464,58 @@ RSpec.describe Metanorma::Html::Theme do
       expect(theme.preface_wrap).to be(false)
       expect(theme.publishers).to eq([])
       expect(theme.toc_filter_types).to eq([])
+    end
+  end
+
+  describe ".register_theme_dir" do
+    # The registry is class-level global state; every registered home
+    # is removed again so the suite-wide resolution stays untouched.
+    def with_single_theme_dir(name)
+      Dir.mktmpdir do |parent|
+        dir = File.join(parent, name)
+        FileUtils.mkdir_p(dir)
+        File.write(File.join(dir, "theme.yaml"), {
+          "primary" => "#ABCDEF",
+          "publishers" => ["TST"],
+          "publisher_name" => "TST",
+        }.to_yaml)
+        described_class.register_theme_dir(dir)
+        begin
+          yield dir
+        ensure
+          described_class.single_theme_dirs.delete(File.expand_path(dir))
+        end
+      end
+    end
+
+    it "resolves the home directory as a theme by its basename" do
+      with_single_theme_dir("tst") do |dir|
+        expect(described_class.single_theme_dirs).to include(dir)
+        expect(described_class.available_theme_names).to include("tst")
+        expect(described_class.load(:tst).primary).to eq("#ABCDEF")
+        expect(described_class.load(:tst).theme_dir).to eq(dir)
+      end
+    end
+
+    it "outranks the engine-hosted copy of the same name" do
+      with_single_theme_dir("iso") do
+        expect(described_class.load(:iso).publisher_name).to eq("TST")
+      end
+      expect(described_class.load(:iso).publishers).to include("ISO")
+    end
+
+    it "ignores a home that carries no theme.yaml" do
+      Dir.mktmpdir do |parent|
+        dir = File.join(parent, "tst")
+        FileUtils.mkdir_p(dir)
+        described_class.register_theme_dir(dir)
+        begin
+          expect(described_class.available_theme_names).not_to include("tst")
+          expect { described_class.load(:tst) }.to raise_error(ArgumentError)
+        ensure
+          described_class.single_theme_dirs.delete(File.expand_path(dir))
+        end
+      end
     end
   end
 end

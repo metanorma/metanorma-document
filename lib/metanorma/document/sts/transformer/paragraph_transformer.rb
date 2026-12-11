@@ -243,7 +243,7 @@ module Metanorma
               yield(:sup, node, build_inline_container(node, ::Sts::NisoSts::Sup))
             when "TtElement", "MonospaceElement"
               yield(:tt, node, build_inline_container(node, ::Sts::NisoSts::Monospace))
-            when "StemInlineElement", "StemBlockElement"
+            when "StemInlineElement", "StemBlockElement", "StemElement"
               yield(:stem, node, nil)
             when "AsciimathElement"
               nil
@@ -301,8 +301,14 @@ module Metanorma
           # Routes a child to the matching typed-collection attribute on
           # the container. NisoSts stores text on a different attribute
           # per class (Paragraph#text, TbxIsoTml::Bold/Italic#value,
-          # everything else has #content). Sub/Sup only declare content,
-          # so non-string children degrade to their #to_s form.
+          # everything else has #content). Content-only containers (Sub/
+          # Sup/Monospace) take string children only: model children are
+          # skipped, because Lutaml::Model::Serializable#to_s falls back
+          # to Object#to_s (#inspect) and would leak a non-deterministic
+          # object address into the published XML. The pre-delegation
+          # flow dropped structured children there too — footnote
+          # markers are rendered by the fn pipeline, not the semx
+          # mirrors (golden parity).
           def attach_inline_child(container, child)
             case container
             when ::Sts::NisoSts::Paragraph
@@ -310,7 +316,7 @@ module Metanorma
             when ::Sts::TbxIsoTml::Bold, ::Sts::TbxIsoTml::Italic
               attach_to_rich_inline(container, child)
             else
-              container.content child.to_s
+              container.content child if child.is_a?(String)
             end
           end
 
@@ -362,7 +368,7 @@ module Metanorma
             when ::Sts::NisoSts::ExtLink then container.ext_link child
             when ::Sts::NisoSts::Fn then container.fn child
             else
-              container.text child.to_s
+              container.text child if child.is_a?(String)
             end
           end
 
@@ -412,6 +418,12 @@ module Metanorma
               when :xref
                 x = build_xref(child)
                 next unless x
+
+                # a dangling target: the reference is its visible text
+                if x.is_a?(String)
+                  current_text = (current_text || "") + x
+                  next
+                end
 
                 if current_text
                   entries << clean_text(current_text)
@@ -466,7 +478,7 @@ module Metanorma
           def build_fn_paragraph_text(mn_p, fn_element, first:)
             text = RenderedTextExtractor.text_of(mn_p)
             label = fn_element.reference if fn_element.is_a?(Metanorma::Document::Components::Inline::FnElement)
-            text = "#{label})#{text}" if first && label && !label.to_s.empty? && !text.empty?
+            text = "#{label}) #{text}" if first && label && !label.to_s.empty? && !text.empty?
             ::Sts::NisoSts::Paragraph.new(text: [text])
           end
 
@@ -548,6 +560,8 @@ module Metanorma
           def build_citation_entries(node, inline_std:)
             x = build_xref(node)
             return [] unless x
+            # a dangling target: the reference is its visible text
+            return [[:text, clean_text(x)]] if x.is_a?(String)
 
             identity = inline_std && id_generator.normative_ref_for(x.rid)
             return [[:xref, x]] unless identity
@@ -611,6 +625,11 @@ module Metanorma
             rid = id_generator.remap(rid)
 
             visible = xref_visible_text(node, rid)
+            # A target the document does not carry (an anchor the source
+            # conversion dropped, a reference to nothing) cannot ride
+            # xs:IDREF: the reference degrades to its visible text.
+            return visible unless id_generator.resolvable?(rid)
+
             ModelBuilder.xref(rid: rid, ref_type: ref_type_for(node, rid), value: visible)
           end
 
@@ -618,12 +637,19 @@ module Metanorma
             explicit = text_of(node)
             return explicit unless explicit.empty?
 
-            raw = node.target.to_s
-            case raw
-            when /\Asec-(.+)\z/, /\Afig-(.+)\z/, /\Atable-(.+)\z/, /\Afn-(.+)\z/
+            # Prefer the remapped engine id: it carries the kind prefix
+            # (sec_A, fig_2, tab1, annB). Bare consumer anchors (_tab1)
+            # pass through unchanged by the registry, so strip their
+            # underscore markers and decompose the same way instead of
+            # leaking the raw id as visible text.
+            raw = rid.to_s.empty? ? node.target.to_s : rid.to_s
+            stripped = raw.sub(/\A_+/, "")
+            case stripped
+            when /\Asec[-_](.+)\z/, /\Afig[-_](.+)\z/, /\Atable[-_](.+)\z/, /\Afn[-_](.+)\z/,
+                 /\Aann([A-Z]|\d+)\z/, /\Afig(\d+)\z/, /\Atab(\d+)\z/, /\Aformula(\d+)\z/
               "#{Regexp.last_match(1)} "
             else
-              explicit.empty? ? rid : explicit
+              explicit.empty? ? stripped : explicit
             end
           end
 

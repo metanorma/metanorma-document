@@ -91,10 +91,12 @@ module Metanorma
           Object.const_defined?(type_class) ? Object.const_get(type_class) : nil
         end
       end
+
+      attr_reader :inline_renderer, :block_renderer, :section_renderer,
+                  :pubid_renderer, :index_term_collector, :footnote_collector
       # While a table renders: table-scoped <fn>s collect here and lift
       # into the table's visible footnotes row instead of endnote popups.
       attr_accessor :table_fn_context
-      attr_reader :inline_renderer, :block_renderer, :section_renderer, :pubid_renderer, :index_term_collector, :footnote_collector, :amend_figure_label
       private :inline_renderer, :block_renderer, :section_renderer,
               :pubid_renderer
 
@@ -116,7 +118,6 @@ module Metanorma
 
         def render_paragraph(...) = @renderer.render_paragraph(...)
         def render_inline_element(...) = @renderer.render_inline_element(...)
-        def amend_figure_label = @renderer.amend_figure_label
         def render_unordered_list(...) = @renderer.render_unordered_list(...)
         def render_ordered_list(...) = @renderer.render_ordered_list(...)
         def render_definition_list(...) = @renderer.render_definition_list(...)
@@ -126,6 +127,7 @@ module Metanorma
         def render_quote(...)       = @renderer.render_quote(...)
         def render_formula(...)     = @renderer.render_formula(...)
         def render_note(...)        = @renderer.render_note(...)
+        def render_key(...)         = @renderer.render_key(...)
         def render_image(...)       = @renderer.render_image(...)
         def render_stem_content(...) = @renderer.render_stem_content(...)
         def register_figure_entry(...) = @renderer.register_figure_entry(...)
@@ -135,6 +137,8 @@ module Metanorma
         def render_full_block_children(...) = @renderer.render_full_block_children(...)
         def render_label_paragraph(...) = @renderer.render_label_paragraph(...)
         def fmt_name_text(...) = @renderer.fmt_name_text(...)
+        def footnote_label_text(...) = @renderer.footnote_label_text(...)
+        def fn_content_html(...) = @renderer.fn_content_html(...)
       end
 
       def renderer_context
@@ -143,17 +147,100 @@ module Metanorma
 
       attr_writer :document, :theme
 
-      def generate_full_document(document, theme: nil, headless: false, **)
+      # The LADL labeling result for this document, when a labeling
+      # profile is configured (Metanorma::Html::Labeller or nil).
+      attr_accessor :labeller, :link_resolver
+
+      # The labeller whose numbers replace isodoc's: the configured one,
+      # or the flavor's own profile when the flavor prints kaleidl's
+      # numbers (Metanorma::Html::LabelProfile). Nil keeps isodoc's.
+      attr_accessor :numbering
+
+      # The one answer to "where does a link to this id go?", for every
+      # renderer path that writes an internal link: the raw URL (the caller
+      # escapes it once), or nil when a site has no page with that id.
+      def internal_href(target)
+        link_resolver ? link_resolver.href_for(target.to_s) : "##{target}"
+      end
+
+      def generate_full_document(document, theme: nil, headless: false,
+        labeller_profile: nil, labeller_labels: {}, **)
         Metanorma::Html.seed_flavors!
         @document = document
         @theme_override = theme
         @theme = nil
         reset_document_collections
         validate_presentation_xml!
+        @labeller = build_labeller(labeller_profile, labeller_labels)
+        @numbering = @labeller || flavor_numbering
 
         body = render(@document) || ""
 
         assemble_document(body, headless: headless)
+      end
+
+      private
+
+      # Builds the LADL labeller when a profile is configured. Raises on
+      # profile errors: a broken labeling profile is a configuration
+      # defect and fails the render loudly.
+      def build_labeller(profile_path, labels)
+        profile_path.nil? || profile_path.empty? and return nil
+        Labeller.new(profile_path, labels: labels, root: @document)
+      end
+
+      # The flavor's own numbering profile, when the flavor prints
+      # kaleidl's numbers. A profile or projection failure keeps
+      # isodoc's numbers and records a warning: the document still
+      # renders.
+      def flavor_numbering
+        flavor = flavor_name
+        return nil unless flavor && LabelProfile.kaleidl?(flavor)
+
+        path = LabelProfile.path_for(flavor) or return nil
+        Labeller.new(path, root: @document)
+      rescue StandardError => e
+        record_render_warning("kaleidl numbering skipped: #{e.class}: #{e.message}")
+        nil
+      end
+
+      public
+
+      # The kaleidl number for the element with this id or anchor, or
+      # nil to keep isodoc's.
+      def kaleidl_number(source)
+        numbering&.number_for_id(source)
+      end
+
+      # isodoc writes every number it assigns inside
+      # <semx element="autonum" source="ID">: in titles, captions,
+      # notes, examples, terms, cross-references and the contents list
+      # alike. With kaleidl numbering on, the number there is kaleidl's.
+      def kaleidl_autonum(node)
+        return nil unless numbering
+        return nil unless node.is_a?(Metanorma::Document::Components::Inline::SemxElement)
+        return nil unless node.element_attr == "autonum"
+
+        kaleidl_number(node.source)
+      end
+
+      # An element's own number: kaleidl's when numbering is on, else
+      # the presentation XML's autonum attribute.
+      def element_autonum(element)
+        id = safe_attr(element, :id)
+        anchor = safe_attr(element, :anchor)
+        number = kaleidl_number(id) || kaleidl_number(anchor) if numbering
+        number || safe_attr(element, :autonum)
+      end
+
+      # Prefixes the LADL label onto an unnumbered title or caption.
+      # No-op when no labeller is configured or the text already starts
+      # with the label (presentation XML carries baked numbering).
+      def prefix_labeller_label(element, text, separator: " ")
+        return text unless labeller
+
+        label = labeller.local_for(element) or return text
+        text.start_with?(label) ? text : "#{label}#{separator}#{text}"
       end
 
       def reset_document_collections
@@ -163,6 +250,7 @@ module Metanorma
         @index_term_collector = Component::IndexTermCollector.new
         @footnote_collector = Component::FootnoteCollector.new
         @front_matter_routing = false
+        @colophon_rendered = false
         @table_footnote_sequence = 0
         @current_section_id = nil
         @current_section_number = nil
@@ -182,6 +270,7 @@ module Metanorma
         @theme = nil
         reset_document_collections
         validate_presentation_xml!
+        @numbering = @labeller || flavor_numbering
         render(@document) || ""
       end
 
@@ -292,12 +381,15 @@ module Metanorma
         doc_id = extract_primary_doc_id
         pub_logos = build_publisher_logos
         pub_name = flavor_publisher_name
-        doc_publisher = pub_name if pub_name && doc_id && !doc_id.start_with?(pub_name)
+        display_id = if pub_name && doc_id && !doc_id.start_with?(pub_name)
+                       "#{pub_name} #{doc_id}"
+                     else
+                       doc_id
+                     end
 
         render_liquid("_header.html.liquid", {
                         "publisher_logos" => pub_logos,
-                        "doc_publisher" => doc_publisher,
-                        "doc_id" => doc_id,
+                        "doc_id" => display_id,
                         "doc_title" => header_title_text,
                       })
       end
@@ -398,6 +490,8 @@ module Metanorma
                       :render_ordered_list
       register_render Metanorma::Document::Components::Lists::DefinitionList,
                       :render_definition_list
+      register_render Metanorma::Document::Components::Inline::FmtSourceElement,
+                      :render_section_source
       register_render Metanorma::Document::Components::AncillaryBlocks::FigureBlock,
                       :render_figure
       register_render Metanorma::Document::Components::AncillaryBlocks::KeyElement,
@@ -451,6 +545,8 @@ module Metanorma
                              :render_underline
       register_inline_render Metanorma::Document::Components::TextElements::StrikeElement,
                              :render_strike
+      register_inline_render Metanorma::Document::Elements::Add, :render_add
+      register_inline_render Metanorma::Document::Elements::Del, :render_del
       register_inline_render Metanorma::Document::Components::Inline::BrElement,
                              :render_br
       register_inline_render Metanorma::Document::Components::TextElements::RubyElement,
@@ -479,6 +575,10 @@ module Metanorma
                              :render_semx_inline
       register_inline_render Metanorma::Document::Components::Inline::FmtXrefElement,
                              :render_fmt_xref
+      register_inline_render Metanorma::Document::Components::Inline::FmtErefElement,
+                             :render_fmt_eref
+      register_inline_render Metanorma::Document::Components::Inline::FmtOriginElement,
+                             :render_fmt_eref
       register_inline_render Metanorma::Document::Components::Inline::FmtStemElement,
                              :render_fmt_stem
       register_inline_render Metanorma::Document::Components::Inline::CommaElement,
@@ -520,9 +620,6 @@ module Metanorma
       register_inline_render Metanorma::Document::Components::Blocks::NoteBlock,
                              :render_note_inline
 
-      register_inline_render Metanorma::Document::Components::Inline::FmtFnBodyElement,
-                             :render_fmt_fn_body
-
       # Transparent inline wrappers: element classes whose render
       # semantics are "iterate mixed_content and render each child".
       # Grouped here so adding a new transparent wrapper is one entry,
@@ -546,6 +643,7 @@ module Metanorma
         Metanorma::Document::Components::Inline::NameWithIdElement,
         Metanorma::Document::Components::Inline::DisplayTextElement,
         Metanorma::Document::Components::Inline::FmtFootnoteContainerElement,
+        Metanorma::Document::Components::Inline::FmtFnBodyElement,
         Metanorma::Document::Components::Inline::FmtPreferredElement,
         Metanorma::Document::Components::Inline::FmtDefinitionElement,
         Metanorma::Document::Components::Inline::FmtTermsourceElement,
@@ -566,11 +664,15 @@ module Metanorma
                       :render_noop
       register_render Metanorma::Document::Components::Inline::VariantTitleElement,
                       :render_noop
-      # fmt-xref-label carries the text a cross-reference to its parent
-      # displays ("Clause 1", "Annex A"); it is link-target metadata, not
-      # body content, so it must not print after the heading.
+      # fmt-xref-label is link-target metadata, not body content;
+      # printing it here duplicates the heading or caption label.
       register_render Metanorma::Document::Components::Inline::FmtXrefLabelElement,
                       :render_noop
+      # fmt-name carries the block's label ("Recommendation 5", "Table
+      # 1", "IMPORTANT"); render it through when it appears in block
+      # context (requirement labels render it directly).
+      register_render Metanorma::Document::Components::Inline::FmtNameElement,
+                      :render_block_inline_content
       # Annotation boundary markers fence an annotated region; they carry
       # no renderable content of their own at block dispatch.
       register_render Metanorma::Document::Components::Inline::FmtAnnotationStartElement,
@@ -644,18 +746,20 @@ module Metanorma
       def render_small_caps(el) = @inline_renderer.render_small_caps(el)
       def render_underline(el) = @inline_renderer.render_underline(el)
       def render_strike(el) = @inline_renderer.render_strike(el)
+      def render_add(el) = @inline_renderer.render_add(el)
+      def render_del(el) = @inline_renderer.render_del(el)
       def render_br(*) = @inline_renderer.render_br
       def render_ruby(el) = @inline_renderer.render_ruby(el)
       def render_tab(*) = @inline_renderer.render_tab
       def render_span(el) = @inline_renderer.render_span(el)
       def render_fn_inline(el) = @inline_renderer.render_fn_inline(el)
-      def render_fmt_fn_body(el) = render_inline_element(el.semx)
       def render_stem(el) = @inline_renderer.render_stem(el)
       def render_stem_inline(el) = @inline_renderer.render_stem_inline(el)
       def render_semx_inline(el) = @inline_renderer.render_semx_inline(el)
       def render_refterm(el) = @inline_renderer.render_refterm(el)
       def render_fmt_preferred_inline(el) = @inline_renderer.render_fmt_preferred_inline(el)
       def render_fmt_xref(el) = @inline_renderer.render_fmt_xref(el)
+      def render_fmt_eref(el) = @inline_renderer.render_fmt_eref(el)
       def render_comma(*) = @inline_renderer.render_comma
       def render_input(el) = @inline_renderer.render_input(el)
       def render_select(el) = @inline_renderer.render_select(el)
@@ -703,9 +807,7 @@ module Metanorma
       end
 
       # A <key> block (variable legend) outside a figure, e.g. in a table cell.
-      def render_key(key, **)
-        @block_renderer.render_key(key)
-      end
+      def render_key(key, **) = @block_renderer.render_key(key)
 
       # collection-tolerant: dl attributes are declared collection:
       # true on the models (ExampleBlock, NoteBlock), so the parse
@@ -770,6 +872,11 @@ module Metanorma
       def render_bookmark(bookmark,
 **)
         @block_renderer.render_bookmark(bookmark, **)
+      end
+
+      def render_section_source(source,
+**)
+        @block_renderer.render_section_source(source, **)
       end
 
       def render_block_children(model,
@@ -892,17 +999,6 @@ level = 1)
         nil
       end
 
-      # Plain text of a block's presentation <fmt-name> (the localized
-      # caption label, e.g. "EXEMPLE" or "ATTENTION —"); nil when absent.
-      def fmt_name_text(block)
-        fmt_name = Array(safe_attr(block, :fmt_name)).first
-        return nil if fmt_name.nil?
-
-        text = extract_plain_text(fmt_name, strip: false).to_s
-          .tr("\u00a0", " ").gsub(/\s+/, " ").strip
-        text.empty? ? nil : text
-      end
-
       def extract_block_label(block, default)
         names = safe_attr(block, :name)
         if names && !names.empty?
@@ -913,7 +1009,7 @@ level = 1)
 
         autonum = safe_attr(block, :autonum)
         if autonum && !autonum.to_s.empty?
-          number = autonum.to_s
+          number = element_autonum(block).to_s
           return "#{default} #{number}"
         end
 

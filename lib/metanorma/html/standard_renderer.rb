@@ -24,6 +24,8 @@ module Metanorma
                       :render_requirement
       register_render "Metanorma::Document::Components::Blocks::FmtProvision",
                       :render_reqt_component
+      register_render "Metanorma::Document::Components::Blocks::ProvisionDivision",
+                      :render_reqt_component
       register_render "Metanorma::Standoc::Document::Sections::StandardReferencesSection",
                       :render_references_section
       register_render "Metanorma::Standoc::Document::Sections::BibliographySection",
@@ -71,8 +73,10 @@ module Metanorma
         Array(doc.sections).each { |section| parts << (render(section) || "") }
         doc.annex&.each { |annex| parts << (render(annex) || "") }
         parts << (render(doc.bibliography) || "") if doc.bibliography
-        parts << (render(doc.colophon) || "") if doc.respond_to?(:colophon) &&
-          doc.colophon
+        if doc.respond_to?(:colophon) && doc.colophon
+          @colophon_rendered = true
+          parts << (render(doc.colophon) || "")
+        end
 
         unless @index_term_collector.empty?
           index_component = Component::IndexSection.new(self)
@@ -376,8 +380,14 @@ module Metanorma
 
       def render_requirement(req, **_opts)
         parts = []
-        label = req.respond_to?(:fmt_name) && req.fmt_name ? render(req.fmt_name) : reqt_label(req)
-        parts << %(<div class="reqt"><p class="reqt-label">#{escape_html(label.to_s)}</p>)
+        # fmt-name renders as trusted HTML (its own markup); the
+        # computed fallback label is plain text and needs escaping.
+        label_html = if req.respond_to?(:fmt_name) && req.fmt_name
+                       render(req.fmt_name).to_s
+                     else
+                       escape_html(reqt_label(req).to_s)
+                     end
+        parts << %(<div class="reqt"><p class="reqt-label">#{label_html}</p>)
 
         if req.respond_to?(:fmt_provision) && req.fmt_provision
           parts << requirement_fmt_provision_html(req)
@@ -534,9 +544,7 @@ module Metanorma
         end
         new_contents = Array(safe_attr(amend, :new_content))
         if new_contents.any?
-          @amend_figure_labels = amend_figure_labels(amend)
           inner = new_contents.map { |nc| render_amend_content(nc, **opts) }.join
-          @amend_figure_labels = nil
           attrs = element_attrs(id: safe_attr(amend, :id),
                                 class: "Quote AmendNewcontent")
           parts << render_liquid("_element.html.liquid", {
@@ -552,48 +560,10 @@ module Metanorma
         parts = []
         %i[paragraphs note ol ul dl figure clause].each do |attr|
           Array(safe_attr(content, attr)).each do |child|
-            @amend_figure_label = @amend_figure_labels&.shift if attr == :figure
             parts << (render_amend_child(child, **opts) || "")
-            @amend_figure_label = nil
           end
         end
         parts.join
-      end
-
-      # Figure added by an amendment: the raw <name> carries no number, and
-      # the numbered caption only exists in the presentation copy of the
-      # amend. The amend's <autonumber type="figure"> gives the first number;
-      # further figures count on from it. Returns the caption prefixes
-      # ("Figure A.1 — ", "Figure A.2 — ").
-      def amend_figure_labels(amend)
-        auto = Array(safe_attr(amend, :auto_number)).find do |a|
-          safe_attr(a, :type) == "figure"
-        end
-        first = auto && safe_attr(auto, :value)
-        return [] if first.to_s.empty?
-
-        count = Array(safe_attr(amend, :new_content)).sum do |nc|
-          Array(safe_attr(nc, :figure)).size
-        end
-        word = figure_label_word
-        Array.new(count) do |i|
-          num = first.to_s.sub(/\d+\z/) { |n| (n.to_i + i).to_s }
-          "#{word} #{num} — "
-        end
-      end
-
-      # The word for "Figure" in the languages the native isodoc pipeline
-      # ships (values copied from its i18n tables); this gem must not
-      # depend on isodoc itself.
-      FIGURE_WORDS = {
-        "en" => "Figure", "fr" => "Figure", "de" => "Abbildung",
-        "es" => "Figura", "ru" => "Рисунок", "ja" => "図",
-        "ar" => "شكل", "zh" => "图"
-      }.freeze
-
-      def figure_label_word
-        FIGURE_WORDS.fetch(document_language.to_s.split(/[-_]/).first.to_s.downcase,
-                           "Figure")
       end
 
       def render_amend_child(child, **)
@@ -804,7 +774,7 @@ module Metanorma
         # Without retained element order (walk_ordered yields nothing),
         # fall back to the typed collections in a fixed block order.
         if parts.compact.empty?
-          %i[p termnote dl ol ul].each do |attr|
+          %i[p formula table figure termnote dl ol ul].each do |attr|
             Array(safe_attr(semx, attr)).each do |obj|
               parts << render_fmt_definition_child(obj)
             end
@@ -825,6 +795,10 @@ module Metanorma
           render_ordered_list(obj)
         when Metanorma::Document::Components::Lists::UnorderedList
           render_unordered_list(obj)
+        when Metanorma::Document::Components::AncillaryBlocks::FormulaBlock,
+             Metanorma::Document::Components::Tables::TableBlock,
+             Metanorma::Document::Components::AncillaryBlocks::FigureBlock
+          render(obj)
         end
       end
 
@@ -901,7 +875,15 @@ module Metanorma
           # semantic [SOURCE: …] line would be a duplicate the native
           # titlepage never emits.
           unless fmt_definition_carries_source?(term)
-            term.source&.each { |src| parts << (render_term_source(src) || "") }
+            # isodoc joins the sources of one term into a single
+            # "[SOURCE: A; B]" line.
+            sources = Array(term.source).filter_map do |src|
+              term_source_content(src)
+            end
+            unless sources.empty?
+              parts << render_liquid("_term_source.html.liquid",
+                                     { "content" => sources.join("; ") })
+            end
             safe_attr(term, :termsource)&.each do |source|
               parts << (render_term_source_element(source) || "")
             end
@@ -1058,6 +1040,10 @@ module Metanorma
         parts.join
       end
 
+      # Term note children beyond paragraphs and lists (isodoc grammar).
+      TERM_NOTE_BLOCKS = %i[table figure formula sourcecode quote admonition
+                            example].freeze
+
       def render_term_note(note)
         attrs = element_attrs(id: safe_attr(note, :id), class: "note-block")
         label = extract_termnote_label(note)
@@ -1074,6 +1060,9 @@ module Metanorma
         note.ul&.each { |ul| parts << (render_unordered_list(ul) || "") }
         note.ol&.each { |ol| parts << (render_ordered_list(ol) || "") }
         note.dl&.then { |dl| parts << (render_definition_list(dl) || "") }
+        TERM_NOTE_BLOCKS.each do |attr|
+          Array(safe_attr(note, attr)).each { |blk| parts << (render(blk) || "") }
+        end
         render_liquid("_element.html.liquid", {
                         "tag" => "div",
                         "extra_attrs" => attrs,
@@ -1097,7 +1086,7 @@ module Metanorma
                                })
         example.ul&.each { |ul| parts << (render_unordered_list(ul) || "") }
         example.ol&.each { |ol| parts << (render_ordered_list(ol) || "") }
-        example.dl&.each { |dl| parts << (render_definition_list(dl) || "") }
+        example.dl&.then { |dl| parts << (render_definition_list(dl) || "") }
         render_liquid("_element.html.liquid", {
                         "tag" => "div",
                         "extra_attrs" => attrs,
@@ -1106,6 +1095,14 @@ module Metanorma
       end
 
       def render_term_source(source, **_opts)
+        content = term_source_content(source)
+        return nil unless content
+
+        render_liquid("_term_source.html.liquid", { "content" => content })
+      end
+
+      # The text of one term source, without the "[SOURCE: ]" wrapper.
+      def term_source_content(source)
         return nil unless source
 
         parts = []
@@ -1123,11 +1120,10 @@ module Metanorma
           # falling back to the citeas anchor.
           display = Array(safe_attr(origin, :content)).join.strip
           display = citeas.to_s if display.empty? && citeas && !citeas.to_s.empty?
-          parts << if !display.empty? && bibitemid && !bibitemid.to_s.empty?
+          href = bibitemid.to_s.empty? ? nil : internal_href(bibitemid)
+          parts << if !display.empty? && href
                      render_liquid("_link.html.liquid", {
-                                     "attrs" => element_attrs(
-                                       href: "##{escape_html(bibitemid.to_s)}", class: "bibref",
-                                     ),
+                                     "attrs" => element_attrs(href: href, class: "bibref"),
                                      "content" => escape_html(display),
                                    })
                    elsif !display.empty?
@@ -1147,9 +1143,7 @@ module Metanorma
           parts << (render_mixed_inline(source) || "")
         end
 
-        render_liquid("_term_source.html.liquid", {
-                        "content" => parts.join,
-                      })
+        parts.join
       end
 
       def render_term_source_element(element)
@@ -1168,10 +1162,36 @@ module Metanorma
       # "Revision History" clauses): trailing display clauses rendered
       # like any other clause content.
       def render_colophon(colophon, **_opts)
+        @colophon_rendered = true
         parts = Array(colophon.clause).filter_map do |clause|
           render(clause)
         end
         parts.join
+      end
+
+      # Flavor renderers that assemble the document themselves (the ISO
+      # renderer and the flavors built on it) never walk the root's
+      # colophon, so its clauses were lost. Every such assembly closes
+      # with the footnotes section, so the colophon not yet rendered is
+      # emitted just before it, after the bibliography and annexes where
+      # the document places it. A renderer that already rendered the
+      # colophon emits nothing twice. Site section pages only collect
+      # footnotes for the section they display.
+      def render_footnotes_section
+        colophon = render_unrendered_colophon
+        footnotes = super
+        return footnotes if colophon.empty?
+
+        "#{colophon}#{footnotes}"
+      end
+
+      def render_unrendered_colophon
+        return "" if respond_to?(:site_page) && site_page&.node&.parent
+
+        colophon = @document.respond_to?(:colophon) ? @document.colophon : nil
+        return "" if colophon.nil? || @colophon_rendered
+
+        render(colophon).to_s
       end
 
       def render_bibliography(bib, level: 1, **_opts)
@@ -1529,23 +1549,26 @@ module Metanorma
         clauses.filter_map { |cl| render(cl, level: level + 1) }.join
       end
 
+      # The note's label including its delimiter ("Note 1 to entry:",
+      # "NOTE –"). A formatted label already carries the delimiter its
+      # language wants; the semantic fallbacks get the default colon.
       def extract_termnote_label(note)
         localized = fmt_name_text(note)
-        if localized
-          return localized.end_with?(":") ? localized.delete_suffix(":").rstrip : localized
-        end
+        return localized if localized
 
         names = safe_attr(note, :name)
         if names && !names.empty?
           name = names.is_a?(Array) ? names.first : names
           text = extract_text_value(name)
-          return text unless text.to_s.strip.empty?
+          return "#{text}:" unless text.to_s.strip.empty?
         end
 
         autonum = safe_attr(note, :autonum)
-        return "Note #{autonum} to entry" if autonum && !autonum.to_s.empty?
+        if autonum && !autonum.to_s.empty?
+          return "Note #{element_autonum(note)} to entry:"
+        end
 
-        "Note to entry"
+        "Note to entry:"
       end
 
       # Semantic notes (e.g. inside amendment newcontent) carry their

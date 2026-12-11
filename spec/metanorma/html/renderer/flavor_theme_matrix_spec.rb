@@ -6,6 +6,18 @@ require "digest"
 require "tmpdir"
 require "fileutils"
 require "open3"
+# The plateau theme lives in its flavor-gem home (metanorma-document#219);
+# loading the gem registers its themes dir with the theme system.
+require "metanorma-plateau"
+# The jis and m3aawg themes live in their flavor-gem homes
+# (metanorma-document#219): m3aawg registers its themes dir at gem
+# require, jis at its html-slice load. The oiml theme lives in the
+# metanorma-oiml gem home (lib/metanorma/oiml/themes/oiml/, registered
+# at gem load, >= 0.1.8).
+require "metanorma-m3aawg"
+require "metanorma-jis"
+require "metanorma/jis/html"
+require "metanorma-oiml"
 
 module HtmlThemeMatrix
   FIXTURES = File.expand_path("../../../fixtures/html-theme-matrix", __dir__)
@@ -92,29 +104,50 @@ RSpec.describe "HTML flavor/taste theme matrix" do
     end
   end
 
-  it "covers every measured model registration and taste, including aliases" do
+  it "claims a render theme only while its theme files are preserved" do
+    # A pruned or renamed theme (55a1fce: csand/m3d/mpfa/mpfd/vg;
+    # single-name SSOT: csd) must
+    # lose its "theme" key in the same change, or the render legs raise
+    # "Unknown HTML theme" for a directory that no longer exists.
+    # Themes homed in their flavor gem or taste data dir
+    # (metanorma-document#219: elf/enosema/swf/plateau) resolve through
+    # a registered single-theme home or an extra themes dir, not this
+    # gem's THEMES_DIR — those homes count as preserved.
+    missing = rows.filter_map do |name, row|
+      theme = row["theme"] or next
+
+      preserved = Metanorma::Html::Theme.single_theme_dirs.any? do |dir|
+        File.basename(dir) == theme &&
+          File.file?(File.join(dir, "theme.yaml"))
+      end ||
+        Metanorma::Html::Theme.themes_dirs.any? do |root|
+          File.file?(File.join(root, theme, "theme.yaml")) ||
+            File.file?(File.join(root, "#{theme}.yaml"))
+        end
+      next if preserved
+
+      "#{name} -> #{theme}"
+    end
+    expect(missing).to(eq([]),
+                       "rows claim themes that are not preserved: #{missing.join(', ')}")
+  end
+
+  it "covers every measured model registration and taste" do
     registrations = manifest.fetch("source_inventory").values
       .flat_map { |source| source.fetch("model_registrations") }
     expect(registrations - rows.keys).to eq([])
     expect(manifest.fetch("taste_inventory").keys.sort)
       .to eq(rows.select { |_, row| row["kind"] == "taste" }.keys.sort)
-    # Core removed its default aliases. This integration manifest still
-    # documents the targets of the legacy theme names.
-    { "csd" => "cc", "m3d" => "m3aawg", "mpfd" => "mpfa",
-      "csand" => "csa" }.each do |name, target|
-      expect(rows.fetch(name).fetch("target")).to eq(target)
-    end
+    # Single-name SSOT: legacy flavor names are not aliases. The m3aawg,
+    # mpfa and csa rows carry the flavor identity; the csd/m3d/mpfd/csand
+    # rows are retired-name documentation (reason fields), asserted only
+    # through their documented targets.
     expect(rows.fetch("plateau")).to include("kind" => "flavor")
     expect(rows.fetch("vsd")).to include("kind" => "flavor")
     expect(rows.fetch("mko")).to include("kind" => "infrastructure")
     expect(rows.fetch("snap")).to include("kind" => "infrastructure")
     expect(rows.fetch("en")).to include("kind" => "unknown")
     expect(rows.fetch("mlit")).to include("kind" => "unknown")
-  end
-
-  it "keeps retired names out of the render matrix" do
-    retired_names = %w[csd m3d mpfd csand vg]
-    expect(HtmlThemeMatrix::RENDER_ROWS.keys & retired_names).to be_empty
   end
 
   it "requires newly added theme files to have a classified matrix row" do

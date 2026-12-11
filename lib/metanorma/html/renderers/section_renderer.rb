@@ -50,6 +50,7 @@ module Metanorma
 
           h = "h#{[[level, 6].min, 1].max}"
           title_text = coordinator.extract_title_text(titles)
+          title_text = coordinator.prefix_labeller_label(section, title_text)
           render_liquid("_heading.html.liquid", "tag" => h, "class_attr" => "",
                                                 "content" => escape_html(title_text))
         end
@@ -138,8 +139,10 @@ module Metanorma
                 parts << (coordinator.render(cl, level: 1) || "")
               end
             else
-              value = safe_attr(preface, section_name.to_sym)
-              parts << (coordinator.render(value) || "") if value
+              # Collections (sibling forewords in tastes) render each one.
+              Array(safe_attr(preface, section_name.to_sym)).each do |value|
+                parts << (coordinator.render(value) || "")
+              end
             end
           end
           parts.join

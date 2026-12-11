@@ -173,11 +173,24 @@ module Metanorma
       # form, with assets/templates/custom.css alongside) outside this gem.
       @extra_themes_dirs = []
 
+      # Single-theme directories registered by homes whose registered
+      # directory IS the theme directory (a taste's data/<taste>/ carrying
+      # theme.yaml directly), rather than a parent of <name>/theme.yaml
+      # children. The directory's basename is the theme name. Searched
+      # before the extra themes dirs: a homed theme outranks every
+      # engine-hosted copy, which lets the asset-free-engine migration
+      # (metanorma-document#219) move one home at a time.
+      @single_theme_dirs = []
+
       class << self
-        attr_reader :extra_themes_dirs
+        attr_reader :extra_themes_dirs, :single_theme_dirs
 
         def register_themes_dir(dir)
           @extra_themes_dirs.unshift(File.expand_path(dir))
+        end
+
+        def register_theme_dir(dir)
+          @single_theme_dirs.unshift(File.expand_path(dir))
         end
 
         def themes_dirs
@@ -194,6 +207,14 @@ module Metanorma
           raise ArgumentError, "Theme inheritance cycle: #{(chain + [name]).join(' -> ')}"
         end
 
+        single_theme_dirs.each do |dir|
+          next unless File.basename(dir) == name
+
+          path = File.join(dir, "theme.yaml")
+          next unless File.file?(path)
+
+          return from_config(path, dir, chain + [name])
+        end
         themes_dirs.each do |root|
           directory = File.join(root, name, "theme.yaml")
           flat = File.join(root, "#{name}.yaml")
@@ -203,7 +224,30 @@ module Metanorma
           dir = path == directory ? File.dirname(path) : nil
           return from_config(path, dir, chain + [name])
         end
-        raise ArgumentError, "Unknown HTML theme: #{name}"
+        raise ArgumentError,
+              "Unknown HTML theme: #{name} (available themes: " \
+              "#{available_theme_names.join(', ')})"
+      end
+
+      # Every theme name load can resolve, across all registered theme
+      # directories: single-theme homes (registered <dir>/theme.yaml
+      # where the dir basename is the name), directory themes
+      # (name/theme.yaml) and flat themes (name.yaml). Diagnostic
+      # companion to the unknown-theme error.
+      def self.available_theme_names
+        singles = single_theme_dirs
+          .select { |dir| File.file?(File.join(dir, "theme.yaml")) }
+          .map { |dir| File.basename(dir) }
+        (singles + themes_dirs.flat_map do |root|
+          entries = Dir.children(root)
+          directory = entries.select do |entry|
+            File.file?(File.join(root, entry, "theme.yaml"))
+          end
+          flat = entries.select do |entry|
+            entry.end_with?(".yaml") && File.file?(File.join(root, entry))
+          end.map { |entry| entry.delete_suffix(".yaml") }
+          directory + flat
+        end).sort.uniq
       end
 
       def self.from_file(path)
@@ -220,6 +264,7 @@ module Metanorma
 
       def self.from_config(path, dir, chain)
         config = YAML.safe_load_file(path, aliases: false)
+        config = map_legacy_logos_light(config, path)
         validate_config!(config, path)
         parent = load(config["extends"], chain: chain) if config["extends"]
         # Only explicit child keys replace parent values, including empty maps
@@ -229,6 +274,39 @@ module Metanorma
         theme.theme_dir = dir
         theme.inherited_theme_dirs = parent ? parent.resource_dirs : []
         theme
+      end
+
+      # Flavor gems published before the logo records schema still carry
+      # `logos_light: {publisher: file}`. That hash always meant the cover
+      # mark in the light style, so it maps to one such record per
+      # publisher plus a cover slot, exactly what the engine themes
+      # declare. The other retired hashes have no such single meaning and
+      # stay rejected by validate_config!.
+      def self.map_legacy_logos_light(config, path)
+        return config unless config.is_a?(Hash) && config.key?("logos_light")
+
+        if config.key?("logos") || config.key?("logo_slots")
+          raise ArgumentError,
+                "Theme sets logos_light together with logos or logo_slots: #{path}"
+        end
+        legacy = config["logos_light"] || {}
+        unless legacy.is_a?(Hash) && legacy.all? { |k, v| k.is_a?(String) && v.is_a?(String) }
+          raise ArgumentError, "Invalid theme value for logos_light: #{path}"
+        end
+
+        warn "metanorma-document: theme #{path} uses the retired logos_light " \
+             "key; read as cover/color-light logos records"
+        mapped = config.except("logos_light")
+        return mapped if legacy.empty?
+
+        mapped.merge(
+          "logos" => legacy.map do |publisher, file|
+            { "publisher" => publisher, "use" => "cover",
+              "style" => "color-light", "file" => file }
+          end,
+          "logo_slots" => [{ "slot" => "cover", "use" => "cover",
+                             "style" => "color-light" }],
+        )
       end
 
       LOGO_RECORD_KEYS = %w[publisher use style file].freeze

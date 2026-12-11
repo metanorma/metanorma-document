@@ -45,9 +45,26 @@ module Metanorma
           latexmath: [[/\\pm\b/, "±"], [/\\mp\b/, "∓"]],
         }.freeze
 
+        # Plain caption text retains spacing between nested inline labels.
+        def fmt_name_text(block)
+          fmt_name = Array(safe_attr(block, :fmt_name)).first
+          return nil if fmt_name.nil?
+
+          text = extract_plain_text(fmt_name, strip: false).to_s
+            .tr("\u00a0", " ").gsub(/\s+/, " ").strip
+          text.empty? ? nil : text
+        end
+
+        # The kaleidl number for an autonum marker, or nil to keep the
+        # marker's own text. Renderers with kaleidl numbering override it.
+        def kaleidl_autonum(_node) = nil
+
         def extract_plain_text(node, strip: true)
           return node.to_s if node.is_a?(String)
           return extract_text_value(node).to_s unless node.is_a?(Lutaml::Model::Serializable)
+
+          number = kaleidl_autonum(node)
+          return number if number
 
           # nil = not a populated stem (e.g. a semx autonum slice also
           # declares these attributes): fall through to the walk.
@@ -66,6 +83,8 @@ module Metanorma
         end
 
         def ordered_content_parts(node, strip: true)
+          # Keep element names even for mixed content: each_mixed_content
+          # yields string-valued elements such as ruby's rt as bare text.
           return [] unless node.element_order.is_a?(Array)
 
           xml_mapping = node.class.mappings_for(:xml, node.lutaml_register)

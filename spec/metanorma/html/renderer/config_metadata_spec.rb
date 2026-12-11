@@ -2,7 +2,6 @@
 
 require "spec_helper"
 require "support/flavor_registration"
-require "yaml"
 
 RSpec.describe "Config-driven flavor metadata" do
   let(:xml_path) do
@@ -20,10 +19,12 @@ RSpec.describe "Config-driven flavor metadata" do
   describe "theme auto-resolution" do
     it "resolves ISO theme from IsoDocument" do
       expect(renderer.theme).not_to be_nil
-      iso_theme = File.join(Gem.loaded_specs.fetch("metanorma-iso").full_gem_path,
-                            "lib/metanorma/iso/themes/iso/theme.yaml")
+      # Auto-resolution must agree with an explicit load; the color
+      # value itself belongs to the flavor (metanorma-iso owns the
+      # registry theme and moved the default to the Directives house
+      # style).
       expect(renderer.theme.primary)
-        .to eq(YAML.safe_load_file(iso_theme).fetch("primary"))
+        .to eq(Metanorma::Html::Theme.load(:iso).primary)
     end
 
     it "resolves publisher metadata from theme config" do

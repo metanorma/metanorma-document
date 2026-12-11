@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "tmpdir"
 load File.expand_path("../../script/content_parity.rb", __dir__)
 
 RSpec.describe ContentParity do
@@ -51,5 +52,24 @@ RSpec.describe ContentParity do
                                      "status" => "new-failed",
                                      "error" => "boom" }])
     expect(md).to include("| f | c | new-failed | boom")
+  end
+
+  it "does not report stale results when a flavor subprocess fails" do
+    stub_const("ContentParity::FLAVORS", ["iso"])
+    status = instance_double(Process::Status, success?: false)
+    allow(Open3).to receive(:capture3).and_return(["", "failed", status])
+    allow(described_class).to receive(:puts)
+
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "iso.json")
+      File.write(path, JSON.generate([{ "flavor" => "iso", "case" => "old",
+                                        "status" => "new-failed",
+                                        "error" => "stale" }]))
+      described_class.run_all(out: dir)
+      report = File.read(File.join(dir, "losses.md"))
+      expect(report).to include("process-failed")
+      expect(report).not_to include("stale")
+      expect(File).not_to exist(path)
+    end
   end
 end

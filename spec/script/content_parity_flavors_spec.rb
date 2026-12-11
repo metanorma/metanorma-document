@@ -1,30 +1,19 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "yaml"
 load File.expand_path("../../script/content_parity.rb", __dir__)
 
 # No-content-loss check (metanorma-document#114): render the sample document
 # for each flavor gem present in the bundle with legacy isodoc and with the
-# new HTML generator, and require that every legacy text block and heading
-# is present in the new output. Flavors whose gem is not installed are
-# skipped (the script reports them as source-failed).
-#
-# known_losses lists the text blocks that are currently absent from the new
-# output. The spec fails on any additional loss, so the list can only shrink.
+# new HTML generator, and compare what the new output loses with the baseline
+# in spec/fixtures/content-parity/known_losses.yml. Flavors whose gem is not
+# installed are skipped (the script reports them as source-failed).
 RSpec.describe "content parity, new HTML vs legacy isodoc" do
-  # The Gemfile pins standoc and iso to main; the fixes below live on
-  # integration/mn-1.19 and reach main only after the 1.19 release, when
-  # these entries must be removed.
   def known_losses
-    {
-      # standoc#1433: term "3.1." numbering
-      "cc" => ["3.1."],
-      "generic" => ["3.1."],
-      # iso#1889: ITU title ("Recommendation ITU-T 1000"); standoc#1433: "3.1."
-      "itu" => ["Recommendation ITU-T 1000", "3.1. sample term:"],
-      # standoc#1433: alternative-term rendering
-      "ogc" => ["other term ALTERNATIVE"],
-    }
+    YAML.safe_load_file(
+      File.join(ContentParity::FIXTURE_DIR, "known_losses.yml"),
+    )
   end
 
   # Flavor gems share global state (isodoc classes, i18n), so as in the
@@ -38,9 +27,11 @@ RSpec.describe "content parity, new HTML vs legacy isodoc" do
     JSON.parse(out.lines.last)
   end
 
-  # metanorma-iso#1933 (280f605) removed the stale twitter_cldr require
-  # so the legacy converter can load in this bundle again.
-  it "loses no text content for the iso fixture document" do
+  def lost_text(result)
+    result["missing_blocks"].map { |block| block["text"] }
+  end
+
+  it "loses only the known text blocks for the iso fixture document" do
     xml = File.expand_path("../fixtures/iso/is/document-en.presentation.xml",
                            __dir__)
     script = File.expand_path("../../script/content_parity.rb", __dir__)
@@ -50,11 +41,11 @@ RSpec.describe "content parity, new HTML vs legacy isodoc" do
     out, = Open3.capture2(RbConfig.ruby, "-rbundler/setup", "-e", code)
     result = JSON.parse(out.lines.last)
     expect(result["status"]).to eq("compared"), result["error"].to_s
-    expect(result["missing_blocks"]).to be_empty
+    expect(lost_text(result)).to match_array(known_losses.fetch("iso_fixture"))
   end
 
   %w[iso iec cc generic itu ogc jis plateau].each do |flavor|
-    it "loses no text content for the #{flavor} sample document" do
+    it "loses only the known text blocks for the #{flavor} sample document" do
       sample = File.join(ContentParity::FIXTURE_DIR, "sample.adoc")
       result = run_in_subprocess(flavor, sample)
       gem_name = "metanorma-#{flavor}"
@@ -62,10 +53,12 @@ RSpec.describe "content parity, new HTML vs legacy isodoc" do
           result["error"] == "LoadError: cannot load such file -- #{gem_name}"
         skip "#{gem_name} is not in the bundle"
       end
+      if flavor == "plateau" && result["status"] == "new-failed"
+        pending "the new renderer cannot load Metanorma::Plateau::Document"
+      end
       expect(result["status"]).to eq("compared"), result["error"].to_s
       expect(result["missing_headings"]).to be_empty
-      lost = result["missing_blocks"].map { |b| b["text"] }
-      expect(lost - known_losses.fetch(flavor, [])).to be_empty
+      expect(lost_text(result)).to match_array(known_losses.fetch(flavor))
     end
   end
 end

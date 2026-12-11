@@ -1,0 +1,193 @@
+# frozen_string_literal: true
+
+require "spec_helper"
+require "metanorma/html/labeller"
+
+RSpec.describe Metanorma::Html::Labeller do
+  subject(:labeller) { described_class.new(profile, root: root) }
+
+  let(:profile) do
+    File.expand_path("../../fixtures/ladl/label_style.lml", __dir__)
+  end
+
+  let(:components) { Metanorma::Document::Components }
+  let(:standoc_sections) { Metanorma::Standoc::Document::Sections }
+
+  let(:sec1) do
+    components::Sections::HierarchicalSection.new(
+      id: "sec1",
+      subsections: [
+        components::Sections::HierarchicalSection.new(id: "sec1a"),
+      ],
+    )
+  end
+  let(:annex) do
+    standoc_sections::AnnexSection.new(id: "ax")
+  end
+  # The standoc document root: the Sections container is TRANSPARENT
+  # (its clauses flatten into the root's document scope); the annex
+  # collection holds annexes.
+  let(:root) do
+    Metanorma::Standoc::Document::Root.new(
+      sections: standoc_sections::Sections.new(clause: [sec1]),
+      annex: [annex],
+    )
+  end
+
+  it "labels clauses hierarchically" do
+    expect(labeller.local_for(sec1)).to eq("1")
+    expect(labeller.local_for(sec1.subsections.first)).to eq("1.1")
+  end
+
+  it "labels annexes through the annex context" do
+    expect(labeller.local_for(annex)).to eq("Annex A")
+  end
+
+  it "exposes global cross-reference labels" do
+    expect(labeller.global_for(sec1)).to eq("Clause 1")
+  end
+
+  it "returns nil for unknown elements" do
+    expect(labeller.local_for(components::Sections::BasicSection.new)).to be_nil
+  end
+
+  # The document-control (revision-history) clause is outside the
+  # numbered flow: deposits render it unnumbered or omit it entirely.
+  it "does not number the document-control revision clause" do
+    revision = standoc_sections::ClauseSection.new(
+      id: "rev", type: "revision",
+      title: components::TextElements::TextElement.new(content: "Document revision")
+    )
+    clause = standoc_sections::ClauseSection.new(id: "c1")
+    body = standoc_sections::Sections.new(clause: [revision, clause])
+    root = Metanorma::Standoc::Document::Root.new(sections: body)
+    labeller = described_class.new(profile, root: root)
+    expect(labeller.local_for(revision)).to be_nil
+    expect(labeller.local_for(clause)).to eq("1")
+  end
+
+  # Flavor convention: IALA guideline deposits number the preface
+  # introduction as the first body clause; ISO/IEC deposits leave it
+  # unnumbered (the default).
+  it "numbers the preface introduction only when the convention declares it" do
+    introduction = standoc_sections::Introduction.new(id: "intro")
+    preface = standoc_sections::Preface.new(introduction: introduction)
+    clause = standoc_sections::ClauseSection.new(id: "c1")
+    root = Metanorma::Standoc::Document::Root.new(
+      preface: preface,
+      sections: standoc_sections::Sections.new(clause: [clause]),
+    )
+    unlabeled = described_class.new(profile, root: root)
+    expect(unlabeled.local_for(introduction)).to be_nil
+    expect(unlabeled.local_for(clause)).to eq("1")
+
+    numbered = described_class.new(profile, root: root,
+                                            numbered_preface_introduction: true)
+    expect(numbered.local_for(introduction)).to eq("1")
+    expect(numbered.local_for(clause)).to eq("2")
+  end
+
+  it "finds a label by the element's id or its anchor" do
+    clause = standoc_sections::ClauseSection.new(id: "_c1", anchor: "scope")
+    root = Metanorma::Standoc::Document::Root.new(
+      sections: standoc_sections::Sections.new(clause: [clause]),
+    )
+    labeller = described_class.new(profile, root: root)
+    expect(labeller.label_for_id("scope").value).to eq("1")
+    expect(labeller.label_for_id("_c1")).to be(labeller.label_for_id("scope"))
+  end
+
+  # Terms number as subclauses of their terms clause; the normative
+  # references number in display order; the informative bibliography
+  # and clauses marked unnumbered do not number.
+  it "numbers terms, normative references and display order like isodoc" do
+    terms = standoc_sections::TermsSection.new(
+      id: "terms", displayorder: 3,
+      terms: [Metanorma::Standoc::Document::Terms::Term.new(id: "t1")]
+    )
+    scope = standoc_sections::ClauseSection.new(id: "scope", displayorder: 1)
+    hidden = standoc_sections::ClauseSection.new(id: "x", unnumbered: "true",
+                                                 displayorder: 4)
+    norm = standoc_sections::StandardReferencesSection.new(
+      id: "norm", normative: "true", displayorder: 2,
+    )
+    biblio = standoc_sections::StandardReferencesSection.new(
+      id: "bib", normative: "false", displayorder: 5,
+    )
+    root = Metanorma::Standoc::Document::Root.new(
+      sections: standoc_sections::Sections.new(clause: [scope, hidden],
+                                               terms: [terms]),
+      bibliography: standoc_sections::BibliographySection.new(
+        references: [norm, biblio],
+      ),
+    )
+    labeller = described_class.new(profile, root: root)
+    numbers = %w[scope norm terms t1 x bib].map { |id| labeller.number_for_id(id) }
+    expect(numbers).to eq(["1", "2", "3", "1", nil, nil])
+    expect(labeller.label_for_id("t1").value).to eq("3.1")
+  end
+
+  # A nested annex is a clause of its annex; a references section
+  # inside a clause numbers as its subclause; a note inside a paragraph
+  # is still numbered.
+  it "numbers nested annexes, nested references and notes in paragraphs" do
+    inner = standoc_sections::AnnexSection.new(id: "ax1")
+    outer = standoc_sections::AnnexSection.new(id: "ax", appendix: [inner])
+    refs = standoc_sections::StandardReferencesSection.new(id: "refs",
+                                                           normative: "false")
+    note = components::Blocks::NoteBlock.new(id: "n1")
+    para = components::Paragraphs::ParagraphBlock.new(id: "p1", note: [note])
+    clause = standoc_sections::ClauseSection.new(
+      id: "c1", paragraphs: [para], references: [refs],
+    )
+    root = Metanorma::Standoc::Document::Root.new(
+      sections: standoc_sections::Sections.new(clause: [clause]),
+      annex: [outer],
+    )
+    iso_profile = File.expand_path(
+      "../../../data/label_profiles/iso_label_style.lml", __dir__
+    )
+    labeller = described_class.new(iso_profile, root: root)
+    numbers = %w[ax ax1 refs n1].map { |id| labeller.number_for_id(id) }
+    expect(numbers).to eq(%w[A 1 1 1])
+  end
+end
+
+RSpec.describe Metanorma::Html::BaseRenderer do
+  subject(:renderer) { described_class.new }
+
+  let(:profile) do
+    File.expand_path("../../fixtures/ladl/label_style.lml", __dir__)
+  end
+
+  let(:components) { Metanorma::Document::Components }
+
+  def titled_section(id, title_text)
+    components::Sections::HierarchicalSection.new(
+      id: id,
+      title: components::TextElements::TextElement.new(content: title_text),
+    )
+  end
+
+  it "prefixes unnumbered titles with the labeller label" do
+    section = titled_section("sec1", "Normative references")
+    root = Metanorma::Standoc::Document::Sections::Sections.new(clause: [section])
+    renderer.labeller = Metanorma::Html::Labeller.new(profile, root: root)
+    expect(renderer.prefix_labeller_label(section, "Normative references"))
+      .to eq("1 Normative references")
+  end
+
+  it "does not double-prefix already-numbered titles" do
+    section = titled_section("sec1", "1 Normative references")
+    root = Metanorma::Standoc::Document::Sections::Sections.new(clause: [section])
+    renderer.labeller = Metanorma::Html::Labeller.new(profile, root: root)
+    expect(renderer.prefix_labeller_label(section, "1 Normative references"))
+      .to eq("1 Normative references")
+  end
+
+  it "leaves text untouched when no labeller is configured" do
+    section = titled_section("sec1", "Normative references")
+    expect(renderer.prefix_labeller_label(section, "Normative references"))
+      .to eq("Normative references")
+  end
+end
