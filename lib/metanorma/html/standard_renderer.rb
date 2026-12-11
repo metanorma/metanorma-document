@@ -604,7 +604,8 @@ module Metanorma
       # isodoc's counter continues a number ending in digits; any other
       # ("3bis") has no next value.
       def continue_amend_number(number)
-        digits = number[/\d+\z/] or return ""
+        # Read from the end: an unanchored /\d+\z/ is quadratic.
+        digits = number.reverse[/\A\d+/]&.reverse or return ""
         "#{number.delete_suffix(digits)}#{digits.to_i + 1}"
       end
 
