@@ -23,8 +23,11 @@ module Metanorma
       # document ran with no number differing from isodoc's, except
       # where isodoc itself is wrong (ogc: a clause holding
       # <definitions> is counted twice, so isodoc skips a clause number).
+      # pdfa is out: on its spec-eapdf and bpg-tagged-pdf-syntax samples
+      # kaleidl numbers table notes, bibliography notes, subfigures and
+      # figures in examples unlike isodoc.
       KALEIDL_FLAVORS = %w[iso gb m3aawg ogc dsa elf enosema icc oiml
-                           pdfa swf].freeze
+                           swf].freeze
 
       module_function
 
