@@ -2,7 +2,7 @@ source "https://rubygems.org"
 
 gemspec
 
-gem "isodoc", github: "metanorma/isodoc", branch: "main"
+gem "isodoc", "3.7.50"
 gem "metanorma", "~> 2.5"
 gem "metanorma-cc"
 gem "metanorma-iec", github: "metanorma/metanorma-iec", branch: "main"
