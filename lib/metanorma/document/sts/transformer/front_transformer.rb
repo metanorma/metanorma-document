@@ -58,8 +58,10 @@ module Metanorma
           end
 
           def build_foreword(source)
-            content = dispatcher.dispatch_section_blocks(source.foreword)
-            [ModelBuilder.sec(title: "Foreword", paragraph: content)]
+            source.forewords.map do |foreword|
+              content = dispatcher.dispatch_section_blocks(foreword)
+              ModelBuilder.sec(title: "Foreword", paragraph: content)
+            end
           end
 
           def build_introduction(source)

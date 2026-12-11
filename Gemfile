@@ -6,7 +6,9 @@ gem "isodoc", github: "metanorma/isodoc", branch: "main"
 gem "metanorma", "~> 2.5"
 gem "metanorma-cc"
 gem "metanorma-iec", github: "metanorma/metanorma-iec", branch: "main"
-gem "metanorma-iso", "~> 3.5", ">= 3.5.56"
+# main until a release carries metanorma-iso#2017: 3.5.56 declares a single
+# terms clause in <sections>, so every later sibling is lost.
+gem "metanorma-iso", github: "metanorma/metanorma-iso", branch: "main"
 gem "metanorma-itu", github: "metanorma/metanorma-itu", branch: "main"
 gem "metanorma-jis", "~> 1.2.9"
 gem "metanorma-m3aawg", "~> 2.2.10"
