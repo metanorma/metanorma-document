@@ -70,11 +70,13 @@ RSpec.describe "the gemspec runtime dependencies" do
                                    "#{undeclared_requires.map { |k, v| "#{k} (#{v.join(', ')})" }.join('; ')}"
   end
 
-  it "excludes the broken lutaml-model PlanHydrator release and accepts the fixed release" do
-    dependency = Gem::Specification.load(gemspec_path).runtime_dependencies
-      .find { |gem| gem.name == "lutaml-model" }
+  # The lutaml-model -> lutaml 0.12 swap (the deprecated gem is superseded):
+  # the runtime contract declares lutaml and nothing named lutaml-model.
+  it "declares lutaml and no lutaml-model after the 0.12 migration" do
+    names = Gem::Specification.load(gemspec_path).runtime_dependencies
+      .map(&:name)
 
-    expect(dependency.requirement).not_to be_satisfied_by(Gem::Version.new("0.8.215"))
-    expect(dependency.requirement).to be_satisfied_by(Gem::Version.new("0.8.217"))
+    expect(names).to include("lutaml")
+    expect(names).not_to include("lutaml-model")
   end
 end
