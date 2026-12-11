@@ -12,11 +12,11 @@ RSpec.describe "m3aawg HTML theme palette" do
     expect(theme.example_bg).to eq("#E1EEF1")
   end
 
-  it "emits its palette in the custom properties", pending: "metanorma-taste#408: flavor theme homes missing" do
+  it "emits its palette in the custom properties" do
     expect(css).to include("--mn-primary: #69C5DC")
   end
 
-  it "keeps its publisher name", pending: "metanorma-taste#408: flavor theme homes missing" do
+  it "keeps its publisher name" do
     expect(theme.publisher_name).to eq("M3AAWG")
   end
 end
