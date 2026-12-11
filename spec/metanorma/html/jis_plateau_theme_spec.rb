@@ -6,7 +6,7 @@ RSpec.describe "JIS and PLATEAU HTML theme palettes" do
   let(:jis) { Metanorma::Html::Theme.load(:jis) }
   let(:plateau) { Metanorma::Html::Theme.load(:plateau) }
 
-  it "gives JIS the stylesheet blue, not placeholder black" do
+  it "gives JIS the stylesheet blue, not placeholder black", pending: "metanorma-taste#408: flavor theme homes missing" do
     expect(jis.primary).to eq("#485094")
     expect(jis.cover_background).to eq("#485094")
     expect(jis.note_bg).to eq("#FFF495")
@@ -20,7 +20,7 @@ RSpec.describe "JIS and PLATEAU HTML theme palettes" do
     expect(jis.font_body).to include("Noto Serif CJK JP")
   end
 
-  it "has PLATEAU inherit the JIS palette and keep its own publisher" do
+  it "has PLATEAU inherit the JIS palette and keep its own publisher", pending: "metanorma-taste#408: flavor theme homes missing" do
     expect(plateau.primary).to eq(jis.primary)
     expect(plateau.note_bg).to eq(jis.note_bg)
     expect(plateau.publisher_name).to eq("PLATEAU")
