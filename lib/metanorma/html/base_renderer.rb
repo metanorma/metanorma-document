@@ -198,7 +198,8 @@ module Metanorma
         return nil unless flavor && LabelProfile.kaleidl?(flavor)
 
         path = LabelProfile.path_for(flavor) or return nil
-        Labeller.new(path, root: @document)
+        Labeller.new(path, root: @document,
+                           sourcecode_figures: LabelProfile.sourcecode_figures?(flavor))
       rescue StandardError => e
         record_render_warning("kaleidl numbering skipped: #{e.class}: #{e.message}")
         nil
