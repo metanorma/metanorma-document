@@ -30,6 +30,12 @@ module Metanorma
           graph.roots.each { |root| walk_document(root) }
         end
 
+        # Every anchor of one document, as id => Entry.
+        def entries_of(document_key)
+          @entries.each_value.select { |entry| entry.document_key == document_key }
+            .to_h { |entry| [entry.id, entry] }
+        end
+
         def lookup(document_key, id)
           @entries[[document_key, id]]
         end
