@@ -22,8 +22,10 @@ module Metanorma
       # Measured 2026-12-10 with script/label_parity.rb: every sample
       # document ran with no number differing from isodoc's, except
       # where isodoc itself is wrong (ogc: a clause holding
-      # <definitions> is counted twice, so isodoc skips a clause number).
-      KALEIDL_FLAVORS = %w[iso gb m3aawg ogc dsa elf enosema icc oiml
+      # <definitions> is counted twice, so isodoc skips a clause number;
+      # jis: the participants list, written as source code, takes figure
+      # number 1 before isodoc turns it into a table).
+      KALEIDL_FLAVORS = %w[iso gb m3aawg ogc dsa elf enosema icc jis oiml
                            pdfa swf].freeze
 
       module_function
