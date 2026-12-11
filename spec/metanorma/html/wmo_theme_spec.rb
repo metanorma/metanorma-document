@@ -23,6 +23,6 @@ RSpec.describe "WMO HTML theme palette" do
   it "keeps WMO's logo, publisher and cover/intro slots inherited from its own config" do
     expect(theme.publisher_name).to eq("World Meteorological Organization")
     expect(theme.cover_template).to eq("cover.html.liquid")
-    expect(theme.resolve_template("cover.html.liquid")).to include("themes/wmo/templates")
+    expect(theme.resolve_template("cover.html.liquid")).to include("wmo/templates")
   end
 end

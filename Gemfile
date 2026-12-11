@@ -2,16 +2,10 @@ source "https://rubygems.org"
 
 gemspec
 
-gem "isodoc", github: "metanorma/isodoc", branch: "main"
 gem "metanorma", "~> 2.5"
 gem "metanorma-cc"
-gem "metanorma-iec", github: "metanorma/metanorma-iec", branch: "main"
-gem "metanorma-iso", "~> 3.5", ">= 3.5.56"
-gem "metanorma-itu", github: "metanorma/metanorma-itu", branch: "main"
 gem "metanorma-jis", "~> 1.2.9"
 gem "metanorma-m3aawg", "~> 2.2.10"
-gem "metanorma-mirror", github: "metanorma/metanorma-mirror", branch: "main"
-gem "metanorma-ogc", github: "metanorma/metanorma-ogc", branch: "main"
 gem "metanorma-oiml", "~> 0.1.8"
 gem "metanorma-plateau", "~> 1.3.9"
 gem "metanorma-standoc", "~> 3.5.42"
@@ -29,10 +23,31 @@ gem "benchmark-ips"
 gem "concurrent-ruby", "~> 1.3"
 gem "simplecov", require: false
 
+# Dependency sources. Default (no env vars): released gems, exactly the
+# contract downstream users get — CI and local dev must test that.
+# METANORMA_CI_EDGE=1   -> track upstream main branches (bleeding-edge CI,
+#                         the edge.yml workflow).
+# METANORMA_DEV_LOCAL=1 -> sibling checkouts on the author's machine.
 if ENV["METANORMA_CI_EDGE"]
   gem "canon", github: "lutaml/canon", branch: "main"
+  gem "isodoc", github: "metanorma/isodoc", branch: "main"
+  gem "metanorma-iec", github: "metanorma/metanorma-iec", branch: "main"
+  gem "metanorma-iso", github: "metanorma/metanorma-iso",
+                       branch: "feat/theme-logo-records"
+  gem "metanorma-itu", github: "metanorma/metanorma-itu", branch: "main"
+  gem "metanorma-mirror", github: "metanorma/metanorma-mirror", branch: "main"
+  gem "metanorma-ogc", github: "metanorma/metanorma-ogc", branch: "main"
   gem "mml", github: "plurimath/mml", branch: "main"
-elsif ENV["METANORMA_DEV_LOCAL"]
+else
+  gem "isodoc"
+  gem "metanorma-iec"
+  gem "metanorma-iso"
+  gem "metanorma-itu"
+  gem "metanorma-mirror"
+  gem "metanorma-ogc"
+end
+
+if ENV["METANORMA_DEV_LOCAL"]
   gem "canon", path: "../../lutaml/canon"
   gem "mml", path: "../../plurimath/mml"
 end
