@@ -130,13 +130,17 @@ module Metanorma
 
         def render(node)
           document = @documents.fetch(node.document_key)
-          renderer = Html::Generator.renderer_for(document, **@flavor_options).new
-          renderer.extend(Html::SitePage)
+          renderer = new_renderer(document)
           renderer.site_page = Html::SitePage::Page.new(
             node: node, graph: @graph, resolver: @resolver, order: @order,
           )
           renderer.link_resolver = @resolver.page_links(node)
           renderer.generate_full_document(document, **@flavor_options)
+        end
+
+        def new_renderer(document)
+          renderer = Html::Generator.renderer_for(document, **@flavor_options).new
+          renderer.extend(Html::SitePage)
         end
 
         # Copies the carried folders and every file a page links to; returns

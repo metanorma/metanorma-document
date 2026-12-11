@@ -25,6 +25,25 @@ module Metanorma
           def self.copy(*); end
         end
 
+        # What a page shows and no link or file depends on: its printed
+        # numbers, which label the whole document anew for every page, and
+        # the navigation, which lists every page on every page.
+        module Bare
+          private
+
+          def flavor_numbering = nil
+
+          def site_nav(_page) = ""
+        end
+
+        class Member < Builder
+          private
+
+          def new_renderer(document)
+            super.extend(Bare)
+          end
+        end
+
         # source is a CollectionLoader::Source whose documents were not parsed.
         # jobs processes check members side by side.
         def initialize(source, flavor: nil, jobs: 1) # rubocop:disable Lint/MissingSuper
@@ -99,10 +118,10 @@ module Metanorma
           collection = DocumentCollection::Root.new(
             doc_container: [DocumentCollection::DocContainer.new(id: key)],
           )
-          Builder.new(collection,
-                      documents: { key => CollectionLoader.parse(file, @flavor) },
-                      directories: { key => File.dirname(file) },
-                      files: @member_files, flavor: @flavor, resolver: @resolver)
+          Member.new(collection,
+                     documents: { key => CollectionLoader.parse(file, @flavor) },
+                     directories: { key => File.dirname(file) },
+                     files: @member_files, flavor: @flavor, resolver: @resolver)
         end
 
         def broken_fragments
