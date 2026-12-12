@@ -40,10 +40,9 @@ module Metanorma
           private
 
           def build_fig(source_fig)
-            # Figures renumber to fig_1, fig_2, … (claimed document-
-            # unique, pre-registered in document order) — the mnconvert
-            # numbering; source uuid ids would still validate but break
-            # parity with the delivered artifact.
+            # The id comes from the id generator: fig_N mnconvert
+            # numbering, with the figure's semantic anchor registered
+            # onto it so xrefs addressing it by anchor resolve.
             fig_id = id_generator.figure_id(source_fig)
 
             label_text = extract_label(source_fig)

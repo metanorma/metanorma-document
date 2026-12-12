@@ -179,7 +179,22 @@ module Metanorma
             key = figure_key(figure)
             return @registry[key] if @registry.key?(key)
 
-            register(key, claim("fig_#{@figure_count += 1}"), "figure")
+            id = register(key, claim("fig_#{@figure_count += 1}"), "figure")
+            # The figure's key may be its semantic anchor (presentation XML
+            # re-ids figures to the anchor); registering the anchor onto
+            # the minted id keeps a by-anchor xref and the target agreed.
+            register_anchor(figure, id)
+          end
+
+          # An anchored element's anchor resolves to the id the element
+          # emits (the registry contract register_anchors documents), so
+          # xrefs addressing it by anchor — including elements outside
+          # the pre-registration walk — resolve.
+          def register_anchor(obj, emitted_id)
+            anchor = read_anchor(obj)
+            register(anchor, emitted_id, @kinds[read_id(obj)]) if anchor && anchor != emitted_id
+
+            emitted_id
           end
 
           # A sub-figure group with no image of its own is not emitted
@@ -217,6 +232,14 @@ module Metanorma
             obj.id
           end
 
+          def read_anchor(obj)
+            return nil unless obj.is_a?(Lutaml::Model::Serializable)
+            return nil unless obj.class.attributes.key?(:anchor)
+
+            anchor = obj.anchor.to_s.strip
+            anchor.empty? ? nil : anchor
+          end
+
           # A pre-registered id wins; otherwise compute + register now.
           # Keyed by source id so the transform and the pre-pass agree.
           def registered_or_claim(element, kind = nil, &)
@@ -239,7 +262,10 @@ module Metanorma
           end
 
           def figure_key(figure)
-            read_id(figure) || "object:#{figure.object_id}"
+            # The anchor is a stable key across walks (an id-less figure's
+            # object identity is not); walk-time and build-time must land
+            # on the same registry entry.
+            read_id(figure) || read_anchor(figure) || "object:#{figure.object_id}"
           end
 
           # The semantic <term> id is a uuid, usually "_8b70fb0a-…"; strip
@@ -306,7 +332,32 @@ module Metanorma
             def walk_children(section)
               Array(try(section, :clause)).each { |c| visit_section(c) }
               Array(try(section, :terms)).each { |t| visit_section(t) }
-              Array(try(section, :term)).each { |t| @generator.term_ids(t) if node?(t) }
+              Array(try(section, :term)).each do |t|
+                next unless node?(t)
+
+                @generator.term_ids(t)
+                walk_term_blocks(t)
+              end
+            end
+
+            # A term's definition can carry figures (and tables) that the
+            # transform hoists onto the term-sec; pre-registering them here
+            # makes a forward xref — earlier in the document than the term —
+            # resolve to the same id the target emits.
+            def walk_term_blocks(term)
+              Array(try(term, :definition)).each do |defn|
+                next unless node?(defn)
+
+                blocks_of(defn, :verbal_definition).each { |f| @generator.figure_id(f) if node?(f) }
+                blocks_of(defn, :figure).each { |f| @generator.figure_id(f) if node?(f) }
+                blocks_of(defn, :table).each { |t| @generator.mark_kind(read_id(t), "table") if read_id(t) }
+              end
+            end
+
+            def blocks_of(obj, attr)
+              return [] unless obj.class.attributes.key?(attr)
+
+              Array(try(obj, attr)).flatten
             end
 
             # A walk entry is a model node when its class carries lutaml-model
@@ -352,6 +403,8 @@ module Metanorma
             end
 
             def walk_siblings(item)
+              return unless node?(item)
+
               %i[note example].each do |attr|
                 next unless item.class.attributes.key?(attr)
 
