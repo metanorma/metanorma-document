@@ -3,7 +3,7 @@ source "https://rubygems.org"
 gemspec
 
 gem "isodoc", github: "metanorma/isodoc", branch: "main"
-gem "metanorma", "~> 2.5"
+gem "metanorma", "~> 3.0"
 gem "metanorma-cc"
 gem "metanorma-iec", github: "metanorma/metanorma-iec", branch: "main"
 gem "metanorma-iso", "~> 3.5", ">= 3.5.56"
