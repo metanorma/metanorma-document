@@ -1249,9 +1249,9 @@ module Metanorma
           pubid_html = nil
         end
 
-        # A presentation tag without formattedref is a complete reference;
-        # reconstructing metadata here duplicates the identifier in the tag.
-        content_html = if item.biblio_tag && !item.formatted_ref
+        # An identifier in the presentation tag can stand alone without
+        # formattedref. An ordinal alone still needs the metadata fallback.
+        content_html = if !pubid_html.to_s.strip.empty? && !item.formatted_ref
                          ""
                        else
                          render_bibitem_content(item)
