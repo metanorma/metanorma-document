@@ -1249,7 +1249,13 @@ module Metanorma
           pubid_html = nil
         end
 
-        content_html = render_bibitem_content(item)
+        # A presentation tag without formattedref is a complete reference;
+        # reconstructing metadata here duplicates the identifier in the tag.
+        content_html = if item.biblio_tag && !item.formatted_ref
+                         ""
+                       else
+                         render_bibitem_content(item)
+                       end
 
         drop = Drops::BiblioEntryDrop.new(
           id: item_id,
