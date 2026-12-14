@@ -59,7 +59,9 @@ module Metanorma
           if File.file?(listed) && lists_presentation_files?(listed)
             collection = parse_collection(listed)
             if collection && documents_of(Array(collection.entry)).any?
-              return load_collection(listed, collection, options)
+              source = load_collection(listed, collection, options)
+              source.title ||= manifest(options)&.dig("manifest", "title")
+              return source
             end
           end
 
