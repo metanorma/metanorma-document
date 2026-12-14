@@ -40,7 +40,12 @@ module Metanorma
           caption_html = if fig_name || renderer.safe_attr(figure, :name)
                            el = renderer.safe_attr(figure,
                                                    :fmt_name) || figure.name
-                           renderer.render_inline_element(el)
+                           html = renderer.render_inline_element(el)
+                           label = renderer.amend_figure_label(figure)
+                           if label && !renderer.safe_attr(figure, :fmt_name)
+                             html = "#{renderer.escape_html(label)}#{html}"
+                           end
+                           html
                          end
 
           sub_figures_parts = []
@@ -88,7 +93,7 @@ module Metanorma
           def body_html(figure, renderer)
             parts = []
             renderer.walk_ordered(figure) do |type, block|
-              next unless type == :element && body_block?(figure, block)
+              next unless type == :element && body_block?(figure, block, renderer)
 
               parts << renderer.render(block)
             end
@@ -98,16 +103,18 @@ module Metanorma
 
           # A figure with no picture reads its definition lists as part of
           # its text; one with a picture keeps them as its key.
-          def body_block?(figure, block)
-            return text_figure?(figure) if block.is_a?(
+          def body_block?(figure, block, renderer)
+            return text_figure?(figure, renderer) if block.is_a?(
               Metanorma::Document::Components::Lists::DefinitionList,
             )
 
             BODY_BLOCKS.any? { |klass| block.is_a?(klass) }
           end
 
-          def text_figure?(figure)
-            !figure.image && !figure.pre && !figure.source
+          # A subfigure has no pre or source, so each is read through
+          # safe_attr.
+          def text_figure?(figure, renderer)
+            %i[image pre source].none? { |attr| renderer.safe_attr(figure, attr) }
           end
 
           # Notes, plain definition lists, and figure.key (e.g.
@@ -118,7 +125,7 @@ module Metanorma
             renderer.safe_attr(figure, :note)&.each do |n|
               parts << (renderer.render_note(n) || "")
             end
-            unless text_figure?(figure)
+            unless text_figure?(figure, renderer)
               Array(renderer.safe_attr(figure, :dl)).each do |dl|
                 parts << (renderer.render_definition_list(dl) || "")
               end

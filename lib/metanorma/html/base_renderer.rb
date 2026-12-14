@@ -142,6 +142,11 @@ module Metanorma
         def fn_content_html(...) = @renderer.fn_content_html(...)
         def walk_ordered(...) = @renderer.walk_ordered(...)
         def render(...) = @renderer.render(...)
+        def amend_figure_label(figure) = @renderer.amend_figure_label(figure)
+      end
+
+      def amend_figure_label(figure)
+        @amend_figure_labels&.dig(figure.object_id)
       end
 
       def renderer_context
@@ -237,7 +242,8 @@ module Metanorma
         return nil unless flavor && LabelProfile.kaleidl?(flavor)
 
         path = LabelProfile.path_for(flavor) or return nil
-        Labeller.new(path, labels: labeller_vocab(nil), root: @document)
+        Labeller.new(path, labels: labeller_vocab(nil), root: @document,
+                           sourcecode_figures: LabelProfile.sourcecode_figures?(flavor))
       rescue StandardError => e
         record_render_warning("kaleidl numbering skipped: #{e.class}: #{e.message}")
         nil
