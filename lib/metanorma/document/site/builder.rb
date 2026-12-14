@@ -89,7 +89,7 @@ module Metanorma
           @directories = directories
           @title = title
           @flavor_options = flavor ? { flavor: flavor } : {}
-          @graph = Graph.new(collection, documents: documents)
+          @graph = Graph.new(collection, documents: documents, hash_content: false)
           @resolver = resolver&.tap { |given| given.enter(@graph) } ||
             LinkResolver.new(@graph, members: files, files: @collection_files)
           @addresses = @resolver.addresses
