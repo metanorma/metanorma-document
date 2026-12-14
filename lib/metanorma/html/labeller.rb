@@ -78,6 +78,11 @@ module Metanorma
       SECTION_ELEMENTS = %w[terms].freeze
       TERM_ELEMENTS = %w[term].freeze
 
+      # isodoc numbers a source code block outside an example as a figure
+      # (isodoc/xref/xref_gen_seq.rb FIGURE_NO_CLASS).
+      SOURCECODE_NAME =
+        "Metanorma::Document::Components::AncillaryBlocks::SourcecodeBlock"
+
       STANDOC_CLAUSE_SECTION =
         "Metanorma::Standoc::Document::Sections::ClauseSection"
 
@@ -95,6 +100,9 @@ module Metanorma
         "Metanorma::Standoc::Document::Blocks::FormulaBlock" => "formula",
         "Metanorma::Standoc::Document::Terms::TermNote" => "note",
         "Metanorma::Standoc::Document::Terms::TermExample" => "example",
+        "Metanorma::Document::Components::Blocks::RequirementModel" => "requirement",
+        "Metanorma::Document::Components::Blocks::RecommendationModel" => "recommendation",
+        "Metanorma::Document::Components::Blocks::PermissionModel" => "permission",
       }.freeze
 
       LIST_NAMES = [
@@ -135,15 +143,23 @@ module Metanorma
       #   convention for the preface introduction: IALA guideline
       #   deposits number it as the first body clause, ISO/IEC deposits
       #   leave it unnumbered
+      # @param sourcecode_figures [Boolean] the flavor convention for
+      #   source code blocks: isodoc numbers one outside an example as a
+      #   figure (FIGURE_NO_CLASS), unless the flavor narrows that (OGC)
       def initialize(profile_path, root:, labels: {},
-                     numbered_preface_introduction: false)
+                     numbered_preface_introduction: false,
+                     sourcecode_figures: true)
         @numbered_preface_introduction = numbered_preface_introduction
+        @sourcecode_figures = sourcecode_figures
         @anchor_ids = {}
         @zero_id = nil
         profile = Kaleidl.load_profile(profile_path)
-        @context_names = Array(profile["instances"]).filter_map do |instance|
-          instance["name"] if instance["type"] == "LabelContext"
+        contexts = Array(profile["instances"]).select do |instance|
+          instance["type"] == "LabelContext"
         end
+        @context_names = contexts.map { |instance| instance["name"] }
+        @preface_contexts = preface_contexts(contexts)
+        @preface_element = {}.compare_by_identity
         @unnamed = 0
         content = project(root, depth: 0, annex: false)
         @labels_by_id = Kaleidl::Engine.new(profile, labels).label(content)
@@ -203,19 +219,43 @@ module Metanorma
       def project(element, depth:, annex:)
         kind, type = classify(element, depth, annex)
         children = within_preface(kind) do
-          children_of(element, kind).map do |child|
-            project(child, **child_params_for(kind, type, depth, annex))
+          within_example(type) do
+            children_of(element, kind).map do |child|
+              project(child, **child_params_for(kind, type, depth, annex))
+            end
           end
         end
         node = { "id" => node_id(element), "type" => type,
                  "children" => children }
         # Clause 0 takes no place in the clause sequence (kaleidl 0.1.12).
         node["number"] = "0" if @zero_id && node["id"] == @zero_id
+        # An author's hand-set number ("3bis", "0") is used verbatim.
+        number = attribute_value(element, :number)
+        node["number"] = number if number && !UNLABELED_TYPES.include?(type)
         # MN 112: "a ContentElement must be associated with a
         # LabelContext object if it has children to be labeled".
-        context = context_for(type, annex)
+        context = context_for(type, annex) || preface_context_for(element, kind)
         node["context"] = context if context && labeled_descendants?(node)
         node
+      end
+
+      # Profile contexts that scope one kind of preface section: a
+      # LabelContext whose `name` is that section's element name
+      # ("executivesummary"), so its figures and tables can take their
+      # own sequence ("Table ES-1"). The contexts the projection already
+      # declares by type are not preface contexts.
+      def preface_contexts(contexts)
+        reserved = CONTEXT_FOR.keys + %w[annex_clause]
+        contexts.each_with_object({}) do |instance, out|
+          name = instance.dig("properties", "name").to_s
+          out[name] = instance["name"] unless name.empty? || reserved.include?(name)
+        end
+      end
+
+      def preface_context_for(element, kind)
+        return nil unless kind == :section
+
+        @preface_contexts[@preface_element[element]]
       end
 
       # Preface sections never number, but the figures and tables in
@@ -226,6 +266,14 @@ module Metanorma
         yield
       ensure
         @in_preface = outer
+      end
+
+      def within_example(type)
+        outer = @in_example
+        @in_example = true if type == "example"
+        yield
+      ensure
+        @in_example = outer
       end
 
       def context_for(type, annex)
@@ -292,12 +340,19 @@ module Metanorma
           klass = self.class.model_class(block_name)
           return [:block, type] if klass && element.is_a?(klass)
         end
+        return [:block, "figure"] if sourcecode_figure?(element)
+
         [:other, "other"]
       end
 
       def preface?(element)
         kind_of_any?(element, PREFACE_NAMES) ||
           maps_element?(element, PREFACE_ELEMENTS)
+      end
+
+      def sourcecode_figure?(element)
+        klass = self.class.model_class(SOURCECODE_NAME)
+        @sourcecode_figures && !@in_example && klass && element.is_a?(klass)
       end
 
       def term?(element)
@@ -450,6 +505,12 @@ module Metanorma
       # The preface members, less an introduction hoisted into the
       # numbered flow.
       def preface_children(element)
+        names = element_rules(element).invert
+        element.class.attributes.each_key do |attr|
+          Array(element.public_send(attr)).each do |child|
+            @preface_element[child] = names[attr].to_s
+          end
+        end
         section_children(element).reject do |child|
           @hoisted_id && element_id(child) == @hoisted_id
         end
@@ -513,7 +574,7 @@ module Metanorma
         return false unless element.is_a?(Lutaml::Model::Serializable)
 
         @relevant_names ||= SECTION_NAMES + REFERENCES_NAMES + ANNEX_NAMES +
-          TERM_NAMES + LIST_NAMES + BLOCK_KINDS.keys
+          TERM_NAMES + LIST_NAMES + BLOCK_KINDS.keys + [SOURCECODE_NAME]
         kind_of_any?(element, @relevant_names) || term?(element) ||
           maps_element?(element, SECTION_ELEMENTS)
       end
