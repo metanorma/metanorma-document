@@ -24,14 +24,15 @@ module Metanorma
       # where isodoc itself is wrong (ogc: a clause holding
       # <definitions> is counted twice, so isodoc skips a clause number;
       # jis: the participants list, written as source code, takes figure
-      # number 1 before isodoc turns it into a table; plateau: it reads
-      # the JIS model, so a JIS document resolves to the plateau flavor
-      # once metanorma-plateau is loaded, and its profile is JIS's).
+      # number 1 before isodoc turns it into a table).
+      # plateau is out: it restarts table and figure numbers in each
+      # chapter ("Table 4-1"), which its profile does not, so kaleidl
+      # printed "Table 4-3" for the first table of chapter 4.
       # pdfa is out: on its spec-eapdf and bpg-tagged-pdf-syntax samples
       # kaleidl numbers table notes, bibliography notes, subfigures and
       # figures in examples unlike isodoc.
       KALEIDL_FLAVORS = %w[iso gb m3aawg ogc dsa elf enosema icc jis oiml
-                           plateau swf].freeze
+                           swf].freeze
 
       # Flavors whose isodoc numbers only <figure> as figures: OGC narrows
       # isodoc's FIGURE_NO_CLASS (isodoc/ogc/xref.rb), so its source code
