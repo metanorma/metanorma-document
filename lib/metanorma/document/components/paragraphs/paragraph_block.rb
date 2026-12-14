@@ -8,6 +8,7 @@ module Metanorma
         class ParagraphBlock < Metanorma::Document::Components::Blocks::BasicBlock
           attribute :id, :string
           attribute :anchor, :string
+          attribute :deviation, :string
           attribute :alignment, :string
           attribute :semx_id, :string
           attribute :original_id, :string
@@ -65,6 +66,12 @@ module Metanorma
           # to avoid the eager ParagraphBlock⇄ExampleBlock load cycle.
           attribute :example,
                     "Metanorma::Document::Components::AncillaryBlocks::ExampleBlock",
+                    collection: true
+          # Presentation XML can place a definition list or a key inside a
+          # paragraph (JIS inline key lists); string-typed like example.
+          attribute :dl, "Metanorma::Document::Components::Lists::DefinitionList",
+                    collection: true
+          attribute :key, "Metanorma::Document::Components::AncillaryBlocks::KeyElement",
                     collection: true
           attribute :semx, Metanorma::Document::Components::Inline::SemxElement,
                     collection: true
@@ -124,6 +131,7 @@ module Metanorma
             mixed_content
             map_attribute "id", to: :id
             map_attribute "anchor", to: :anchor
+            map_attribute "deviation", to: :deviation
             map_attribute "align", to: :alignment
             map_attribute "semx-id", to: :semx_id
             map_attribute "original-id", to: :original_id
@@ -153,6 +161,8 @@ module Metanorma
             map_element "concept", to: :concept
             map_element "fn", to: :fn
             map_element "note", to: :note
+            map_element "dl", to: :dl
+            map_element "key", to: :key
             map_element "example", to: :example
             map_element "fmt-annotation-end", to: :fmt_annotation_end
             map_element "fmt-annotation-start", to: :fmt_annotation_start

@@ -121,7 +121,8 @@ module Metanorma
         def render_unordered_list(...) = @renderer.render_unordered_list(...)
         def render_ordered_list(...) = @renderer.render_ordered_list(...)
         def render_definition_list(...) = @renderer.render_definition_list(...)
-        def render_sourcecode(...)  = @renderer.render_sourcecode(...)
+        def render_sourcecode(...) = @renderer.render_sourcecode(...)
+        def render_code_body_html(...) = @renderer.render_code_body_html(...)
         def render_table(...)       = @renderer.render_table(...)
         def render_figure(...)      = @renderer.render_figure(...)
         def render_quote(...)       = @renderer.render_quote(...)
@@ -151,6 +152,11 @@ module Metanorma
       # profile is configured (Metanorma::Html::Labeller or nil).
       attr_accessor :labeller, :link_resolver
 
+      # The labeller whose numbers replace isodoc's: the configured one,
+      # or the flavor's own profile when the flavor prints kaleidl's
+      # numbers (Metanorma::Html::LabelProfile). Nil keeps isodoc's.
+      attr_accessor :numbering
+
       # The one answer to "where does a link to this id go?", for every
       # renderer path that writes an internal link: the raw URL (the caller
       # escapes it once), or nil when a site has no page with that id.
@@ -158,15 +164,20 @@ module Metanorma
         link_resolver ? link_resolver.href_for(target.to_s) : "##{target}"
       end
 
+      # The document i18n table rides in the options (i18nyaml, script),
+      # where the flavor's compile leg leaves it.
       def generate_full_document(document, theme: nil, headless: false,
-        labeller_profile: nil, labeller_labels: {}, **)
+        labeller_profile: nil, labeller_labels: nil, fonts: nil, **opts)
         Metanorma::Html.seed_flavors!
         @document = document
         @theme_override = theme
         @theme = nil
         reset_document_collections
         validate_presentation_xml!
+        @i18n = build_i18n(opts[:i18nyaml], opts[:script])
         @labeller = build_labeller(labeller_profile, labeller_labels)
+        @numbering = @labeller || flavor_numbering
+        apply_document_fonts(fonts)
 
         body = render(@document) || ""
 
@@ -175,15 +186,89 @@ module Metanorma
 
       private
 
+      # The document's label table: the flavor's i18n overlay over the
+      # shared vocabulary (isodoc-i18n, the rhoella-backed engine). It
+      # feeds both the harness chrome (document.html.liquid, the cover
+      # bands) and the LADL labeller's {key} tokens. Absent an i18nyaml,
+      # the shared English/German vocabulary applies.
+      def build_i18n(i18nyaml, script)
+        require "isodoc-i18n"
+        IsoDoc::I18n.new(language, script || "Latn",
+                         i18nyaml: i18nyaml)
+      rescue LoadError, StandardError => e
+        record_render_warning("i18n unavailable: #{e.class}: #{e.message}")
+        nil
+      end
+
+      # The loaded label table, or an empty hash when i18n is
+      # unavailable.
+      def i18n_labels
+        @i18n&.get || {}
+      end
+
+      # The flat string vocabulary a LADL profile's {key} tokens resolve
+      # against: the i18n table minus nested/non-string entries (punct
+      # maps and the like), which the engine cannot interpolate.
+      def labeller_vocab(labels)
+        return labels if labels && !labels.empty?
+
+        i18n_labels.select { |_, value| value.is_a?(String) }
+      end
+
       # Builds the LADL labeller when a profile is configured. Raises on
       # profile errors: a broken labeling profile is a configuration
       # defect and fails the render loudly.
       def build_labeller(profile_path, labels)
         profile_path.nil? || profile_path.empty? and return nil
-        Labeller.new(profile_path, labels: labels, root: @document)
+        Labeller.new(profile_path, labels: labeller_vocab(labels),
+                                   root: @document)
+      end
+
+      # The flavor's own numbering profile, when the flavor prints
+      # kaleidl's numbers. The profile's {key} tokens resolve against
+      # the document's i18n table, so the printed label texts ("Abb.",
+      # "Anhang") are the flavor's own. A profile or projection failure
+      # keeps isodoc's numbers and records a warning: the document
+      # still renders.
+      def flavor_numbering
+        flavor = flavor_name
+        return nil unless flavor && LabelProfile.kaleidl?(flavor)
+
+        path = LabelProfile.path_for(flavor) or return nil
+        Labeller.new(path, labels: labeller_vocab(nil), root: @document)
+      rescue StandardError => e
+        record_render_warning("kaleidl numbering skipped: #{e.class}: #{e.message}")
+        nil
       end
 
       public
+
+      # The kaleidl number for the element with this id or anchor, or
+      # nil to keep isodoc's.
+      def kaleidl_number(source)
+        numbering&.number_for_id(source)
+      end
+
+      # isodoc writes every number it assigns inside
+      # <semx element="autonum" source="ID">: in titles, captions,
+      # notes, examples, terms, cross-references and the contents list
+      # alike. With kaleidl numbering on, the number there is kaleidl's.
+      def kaleidl_autonum(node)
+        return nil unless numbering
+        return nil unless node.is_a?(Metanorma::Document::Components::Inline::SemxElement)
+        return nil unless node.element_attr == "autonum"
+
+        kaleidl_number(node.source)
+      end
+
+      # An element's own number: kaleidl's when numbering is on, else
+      # the presentation XML's autonum attribute.
+      def element_autonum(element)
+        id = safe_attr(element, :id)
+        anchor = safe_attr(element, :anchor)
+        number = kaleidl_number(id) || kaleidl_number(anchor) if numbering
+        number || safe_attr(element, :autonum)
+      end
 
       # Prefixes the LADL label onto an unnumbered title or caption.
       # No-op when no labeller is configured or the text already starts
@@ -206,6 +291,7 @@ module Metanorma
         @table_footnote_sequence = 0
         @current_section_id = nil
         @current_section_number = nil
+        @chrome_labels = nil
       end
 
       def next_table_footnote_scope
@@ -215,13 +301,15 @@ module Metanorma
 
       # Renders only the document body content (no html/head/styles
       # assembly) — for embedding classic-rendered content into a host page.
-      def generate_body(document, theme: nil, **)
+      def generate_body(document, theme: nil, **opts)
         Metanorma::Html.seed_flavors!
         @document = document
         @theme_override = theme
         @theme = nil
         reset_document_collections
         validate_presentation_xml!
+        @i18n = build_i18n(opts[:i18nyaml], opts[:script])
+        @numbering = @labeller || flavor_numbering
         render(@document) || ""
       end
 
@@ -236,6 +324,27 @@ module Metanorma
 
         flavor = flavor_name
         flavor ? Theme.load(flavor) : Theme.new
+      end
+
+      # The document's own font declarations (the header attributes the
+      # compile passes as `body`/`header`/`monospace`) override the
+      # theme's font variables: a document that names its fonts gets
+      # them, whatever the theme's stacks are. A bare font name is
+      # quoted as the legacy converter quoted it; a value that already
+      # carries quotes or a stack (commas) passes through as written.
+      def apply_document_fonts(fonts)
+        return unless fonts.is_a?(Hash)
+
+        { font_body: fonts[:body], font_sans: fonts[:header],
+          font_mono: fonts[:monospace] }.each do |attr, value|
+          next if value.nil? || value.to_s.empty?
+
+          theme.public_send("#{attr}=", document_font_value(value.to_s))
+        end
+      end
+
+      def document_font_value(value)
+        value.match?(/[",]/) ? value : %("#{value}")
       end
 
       # A theme override given to Generator.generate: a Theme instance,
@@ -323,7 +432,49 @@ module Metanorma
                         "body" => body,
                         "footer" => footer,
                         "scripts" => build_scripts,
+                        "labels" => chrome_labels,
                       })
+      end
+
+      # --- Harness chrome labels ---
+
+      # The harness furniture strings (sidebar heading, figure/table
+      # list toggles, cover bands, navigation aria labels, reading
+      # time). Each resolves from the document's i18n table — the
+      # flavor's overlay decides the language — falling back to the
+      # shared English string.
+      CHROME_I18N_KEYS = {
+        "contents" => { key: "table_of_contents", default: "Contents" },
+        "figures" => { key: "figures", default: "Figures" },
+        "tables" => { key: "tables", default: "Tables" },
+        "skip_to_content" => { key: "skip_to_content",
+                               default: "Skip to content" },
+        "close_menu" => { key: "close_menu", default: "Close menu" },
+        "table_of_contents_aria" => { key: "table_of_contents",
+                                      default: "Table of contents" },
+        "open_table_of_contents" => { key: "open_table_of_contents",
+                                      default: "Open table of contents" },
+        "back_to_top" => { key: "back_to_top", default: "Back to top" },
+        "published" => { key: "published", default: "Published" },
+      }.freeze
+
+      def chrome_labels
+        @chrome_labels ||= CHROME_I18N_KEYS.each_with_object({}) do |(name, spec), out|
+          out[name] = chrome_string(spec[:key], spec[:default])
+        end.merge("read_time" => chrome_read_time_template)
+      end
+
+      # One chrome string: the i18n table's value for the key, or the
+      # English default when absent.
+      def chrome_string(key, default)
+        value = i18n_labels[key]
+        value.is_a?(String) && !value.empty? ? value : default
+      end
+
+      # The reading-time badge template: Liquid-style, `{{ minutes }}`
+      # is the only variable; mn-toc.js interpolates it client-side.
+      def chrome_read_time_template
+        chrome_string("read_time", "{{ minutes }} min read")
       end
 
       # --- Header and Footer ---
@@ -441,6 +592,8 @@ module Metanorma
                       :render_ordered_list
       register_render Metanorma::Document::Components::Lists::DefinitionList,
                       :render_definition_list
+      register_render Metanorma::Document::Components::Inline::FmtSourceElement,
+                      :render_section_source
       register_render Metanorma::Document::Components::AncillaryBlocks::FigureBlock,
                       :render_figure
       register_render Metanorma::Document::Components::AncillaryBlocks::KeyElement,
@@ -494,6 +647,8 @@ module Metanorma
                              :render_underline
       register_inline_render Metanorma::Document::Components::TextElements::StrikeElement,
                              :render_strike
+      register_inline_render Metanorma::Document::Elements::Add, :render_add
+      register_inline_render Metanorma::Document::Elements::Del, :render_del
       register_inline_render Metanorma::Document::Components::Inline::BrElement,
                              :render_br
       register_inline_render Metanorma::Document::Components::TextElements::RubyElement,
@@ -693,6 +848,8 @@ module Metanorma
       def render_small_caps(el) = @inline_renderer.render_small_caps(el)
       def render_underline(el) = @inline_renderer.render_underline(el)
       def render_strike(el) = @inline_renderer.render_strike(el)
+      def render_add(el) = @inline_renderer.render_add(el)
+      def render_del(el) = @inline_renderer.render_del(el)
       def render_br(*) = @inline_renderer.render_br
       def render_ruby(el) = @inline_renderer.render_ruby(el)
       def render_tab(*) = @inline_renderer.render_tab
@@ -799,6 +956,10 @@ module Metanorma
         @block_renderer.render_sourcecode(sc, **)
       end
 
+      def render_code_body_html(raw, lang: nil)
+        @block_renderer.render_code_body_html(raw, lang: lang)
+      end
+
       def render_formula(formula,
 **)
         @block_renderer.render_formula(formula, **)
@@ -817,6 +978,11 @@ module Metanorma
       def render_bookmark(bookmark,
 **)
         @block_renderer.render_bookmark(bookmark, **)
+      end
+
+      def render_section_source(source,
+**)
+        @block_renderer.render_section_source(source, **)
       end
 
       def render_block_children(model,
@@ -949,7 +1115,7 @@ level = 1)
 
         autonum = safe_attr(block, :autonum)
         if autonum && !autonum.to_s.empty?
-          number = autonum.to_s
+          number = element_autonum(block).to_s
           return "#{default} #{number}"
         end
 

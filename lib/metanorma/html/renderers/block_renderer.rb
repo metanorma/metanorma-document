@@ -16,6 +16,7 @@ module Metanorma
           figure: :render_figure,
           quote: :render_quote,
           formula: :render_formula,
+          notes: :render_note,
           requirement: :render_nested_requirement,
           recommendation: :render_nested_requirement,
           permission: :render_nested_requirement,
@@ -25,6 +26,8 @@ module Metanorma
           paragraphs: :render_paragraph,
         }.freeze
 
+        # Every block the note model reads; a block missing here is parsed
+        # and then silently dropped from the page.
         NOTE_CHILDREN = {
           paragraphs: :render_paragraph,
           semx: :render_note_semx_content,
@@ -32,6 +35,11 @@ module Metanorma
           ol: :render_ordered_list,
           dl: :render_definition_list,
           quote: :render_quote,
+          formula: :render_formula,
+          sourcecode: :render_sourcecode,
+          table: :render_table,
+          figure: :render_figure,
+          example: :render_example,
         }.freeze
 
         # Admonitions carry the full block range (BSI commentary lists,
@@ -131,6 +139,7 @@ module Metanorma
           render_liquid("_table.html.liquid", {
                           "attrs" => attrs,
                           "caption" => caption_html,
+                          "summary" => table_summary(table),
                           "colgroup_html" => colgroup_html,
                           "thead_html" => thead_html,
                           "tbody_html" => tbody_html,
@@ -138,15 +147,39 @@ module Metanorma
                         })
         end
 
+        # The summary an author gives a table (its accessible description),
+        # for screen readers only, as the old HTML kept it.
+        def table_summary(table)
+          summary = safe_attr(table, :summary).to_s.strip
+          summary.empty? ? nil : escape_html(summary)
+        end
+
         def table_tfoot_html(table, table_fns, col_count, scope = nil)
+          key_html = table_key_row(table, col_count)
           return nil unless table.tfoot || (table.note && !table.note.empty?) ||
-            table_fns.any?
+            table_fns.any? || key_html
 
           tfoot_inner = render_table_section_rows(table.tfoot) if table.tfoot
           notes_html = table_notes_row(table, col_count)
-          table_fn_html = table_footnotes_row(table_fns, col_count, scope)
+          table_fn_html = table_footnotes_row(table_fns, col_count, scope,
+                                              table)
           render_liquid("_element.html.liquid", "tag" => "tfoot", "extra_attrs" => "",
-                                                "content" => "#{tfoot_inner}#{notes_html}#{table_fn_html}")
+                                                "content" => "#{tfoot_inner}#{notes_html}#{key_html}#{table_fn_html}")
+        end
+
+        # The table's legend (<key>, or a bare <dl> in older XML) in a
+        # spanning tfoot row, as the legacy output places it.
+        def table_key_row(table, col_count)
+          inner = Array(safe_attr(table, :key)).map { |k| render_key(k) } +
+            Array(safe_attr(table, :dl)).map { |dl| render_definition_list(dl).to_s }
+          inner = inner.join
+          return nil if inner.empty?
+
+          td = render_liquid("_element.html.liquid", "tag" => "td",
+                                                     "extra_attrs" => %( colspan="#{col_count}" class="table-key"),
+                                                     "content" => inner)
+          render_liquid("_element.html.liquid", "tag" => "tr", "extra_attrs" => "",
+                                                "content" => td)
         end
 
         def table_notes_row(table, col_count)
@@ -159,9 +192,11 @@ module Metanorma
 
         # Native parity: <fn>s used inside a table render as visible
         # TableFootnote blocks in a spanning tfoot row.
-        def table_footnotes_row(fns, col_count, scope)
+        def table_footnotes_row(fns, col_count, scope, table = nil)
+          bodies = table ? footnote_body_labels(table) : {}
           items = fns.each_with_index.filter_map do |fn, index|
-            label = coordinator.footnote_label_text(fn) ||
+            label = bodies[safe_attr(fn, :id)] ||
+              coordinator.footnote_label_text(fn) ||
               safe_attr(fn, :reference)
             next unless label
 
@@ -178,6 +213,36 @@ module Metanorma
           inner = %(<div class="TableFootnote">#{items.join}</div>)
           render_liquid("_element.html.liquid", "tag" => "tr", "extra_attrs" => "",
                                                 "content" => render_liquid("_element.html.liquid", "tag" => "td", "extra_attrs" => %( colspan="#{col_count}" class="table-footnotes"), "content" => inner))
+        end
+
+        # The label the presentation XML prints with each footnote body
+        # (<fmt-fn-body>), keyed by the footnote id. It can differ from the
+        # in-text marker: JIS prints "注a)" under the table for marker "a)".
+        # The bodies sit on the table or, for JIS, in a tfoot cell.
+        def footnote_body_labels(table)
+          cells = Array(safe_attr(table, :tfoot)).flat_map do |tfoot|
+            Array(safe_attr(tfoot, :tr)).flat_map { |tr| Array(safe_attr(tr, :td)) }
+          end
+          [table, *cells].each_with_object({}) do |holder, labels|
+            Array(safe_attr(holder, :fmt_footnote_container)).each do |container|
+              Array(safe_attr(container, :fmt_fn_body)).each do |body|
+                text = footnote_body_label_text(body)
+                labels[safe_attr(body, :target)] ||= text if text
+              end
+            end
+          end
+        end
+
+        def footnote_body_label_text(body)
+          Array(safe_attr(body, :semx)).each do |semx|
+            Array(safe_attr(semx, :p)).each do |para|
+              Array(safe_attr(para, :fmt_fn_label)).each do |label|
+                text = coordinator.extract_plain_text(label).to_s.strip
+                return text unless text.empty?
+              end
+            end
+          end
+          nil
         end
 
         def table_column_count(table)
@@ -511,6 +576,53 @@ module Metanorma
           render_liquid("_sourcecode.html.liquid", { "block" => drop })
         end
 
+        # A <sourcecode> body may carry embedded document elements —
+        # semx/xref cross-references into the listing (hyperlinked
+        # schemas), bookmarks. Text runs render highlighted as usual;
+        # elements render as their inline HTML inside the code, as the
+        # legacy IsoDoc engine did (it walked the listing's children and
+        # parsed each). The raw content is markup-encoded: real elements
+        # are literal tags, code angle brackets are entities, so the
+        # fragment parses as XML.
+        def render_code_body_html(raw, lang: nil)
+          require "moxml"
+          frag = Moxml.parse("<z>#{raw}</z>").root
+          render_code_node(frag, lang: lang)
+        end
+
+        def render_code_node(node, lang: nil)
+          node.children.map do |child|
+            if child.text?
+              XmlHighlighter.highlight(child.text, lang: lang)
+            else
+              render_code_element(child, lang: lang)
+            end
+          end.join
+        end
+
+        def render_code_element(el, lang: nil)
+          case el.name
+          when "callout"
+            escape_html("<#{el.text}>")
+          when "bookmark"
+            id = el["anchor"] || el["id"]
+            %(<a id="#{escape_html(id.to_s)}"></a>)
+          when "fmt-xref", "xref"
+            inner = render_code_node(el, lang: lang)
+            target = el["target"] || el["to"]
+            if target
+              %(<a class="xref" href="##{escape_html(target)}">#{inner}</a>)
+            else
+              inner
+            end
+          else
+            # Presentation wrappers (semx et al) and anything unknown:
+            # tags drop, content keeps, matching the listing's decoded
+            # text semantics.
+            render_code_node(el, lang: lang)
+          end
+        end
+
         def render_formula(formula, **_opts)
           return nil if coordinator.skip_coverpage_node?(formula)
 
@@ -588,8 +700,26 @@ module Metanorma
         end
 
         def render_bookmark(bookmark, **_opts)
+          # Presentation XML moves the bookmark's id into @anchor (with
+          # @id kept only as the internal uuid on the base class); xrefs
+          # target the anchor value, so that is the rendered id.
+          id = safe_attr(bookmark, :anchor) || safe_attr(bookmark, :id)
           render_liquid("_bookmark.html.liquid", {
-                          "id" => escape_html(safe_attr(bookmark, :id).to_s),
+                          "id" => escape_html(id.to_s),
+                        })
+        end
+
+        # The rendered attribution of a section adopted from another
+        # document (<fmt-source> directly in a clause), shown as its own
+        # paragraph where it stands.
+        def render_section_source(source, **_opts)
+          content = coordinator.render_mixed_inline(source).to_s.strip
+          return nil if content.empty?
+
+          render_liquid("_element.html.liquid", {
+                          "tag" => "div",
+                          "extra_attrs" => element_attrs(class: "source"),
+                          "content" => "<p>#{content}</p>",
                         })
         end
 

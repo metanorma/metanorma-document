@@ -183,7 +183,13 @@ module Metanorma
                 end
         stage = nil if stage.respond_to?(:empty?) && stage.empty?
         if stage
-          label = { "in-force" => "Published" }.fetch(stage, stage.capitalize)
+          # Both maturity vocabularies name the published state: IHO's
+          # "in-force" and standoc's "published".
+          label = if %w[in-force published].include?(stage)
+                    chrome_string("published", "Published")
+                  else
+                    stage.capitalize
+                  end
           pub = Array(safe_attr(bibdata, :date)).find do |d|
             safe_attr(d, :type) == "published"
           end
@@ -204,10 +210,23 @@ module Metanorma
         dt = cover_doctype_value(bibdata)
         return nil unless dt
 
-        pretty = cover_date_text(dt) || dt.to_s
-        pretty = pretty.split("-").map(&:capitalize).join(" ")
+        pretty = i18n_doctype_label(dt)
         prefix = cover_publisher_prefix(bibdata)
         prefix ? "#{prefix} #{pretty}" : pretty
+      end
+
+      # The flavor's localized doctype label: the i18n `doctype` map
+      # ("doctype:\n  handbook: Handbuch") over the raw value, falling
+      # back to the capitalized raw value.
+      def i18n_doctype_label(doctype)
+        raw = cover_date_text(doctype) || doctype.to_s
+        map = i18n_labels["doctype"]
+        if map.is_a?(Hash)
+          value = map[raw] || map[raw.downcase] ||
+            map[raw.tr("-_", "_").downcase]
+          return value if value.is_a?(String) && !value.empty?
+        end
+        raw.split("-").map(&:capitalize).join(" ")
       end
 
       def cover_doctype_id(bibdata)
@@ -260,7 +279,8 @@ module Metanorma
           on = cover_date_text(safe_attr(d, :on)) || cover_date_text(safe_attr(d, :from))
           next unless type && on
 
-          %(<span class="coverpage-date date-#{escape_html(type)}">#{escape_html(type.capitalize)}: #{escape_html(on)}</span>)
+          label = chrome_string(type, type.capitalize)
+          %(<span class="coverpage-date date-#{escape_html(type)}">#{escape_html(label)}: #{escape_html(on)}</span>)
         end
         return nil if items.empty?
 
@@ -774,7 +794,7 @@ module Metanorma
         # Without retained element order (walk_ordered yields nothing),
         # fall back to the typed collections in a fixed block order.
         if parts.compact.empty?
-          %i[p termnote dl ol ul].each do |attr|
+          %i[p formula table figure termnote dl ol ul].each do |attr|
             Array(safe_attr(semx, attr)).each do |obj|
               parts << render_fmt_definition_child(obj)
             end
@@ -795,6 +815,10 @@ module Metanorma
           render_ordered_list(obj)
         when Metanorma::Document::Components::Lists::UnorderedList
           render_unordered_list(obj)
+        when Metanorma::Document::Components::AncillaryBlocks::FormulaBlock,
+             Metanorma::Document::Components::Tables::TableBlock,
+             Metanorma::Document::Components::AncillaryBlocks::FigureBlock
+          render(obj)
         end
       end
 
@@ -1036,6 +1060,10 @@ module Metanorma
         parts.join
       end
 
+      # Term note children beyond paragraphs and lists (isodoc grammar).
+      TERM_NOTE_BLOCKS = %i[table figure formula sourcecode quote admonition
+                            example].freeze
+
       def render_term_note(note)
         attrs = element_attrs(id: safe_attr(note, :id), class: "note-block")
         label = extract_termnote_label(note)
@@ -1052,6 +1080,9 @@ module Metanorma
         note.ul&.each { |ul| parts << (render_unordered_list(ul) || "") }
         note.ol&.each { |ol| parts << (render_ordered_list(ol) || "") }
         note.dl&.then { |dl| parts << (render_definition_list(dl) || "") }
+        TERM_NOTE_BLOCKS.each do |attr|
+          Array(safe_attr(note, attr)).each { |blk| parts << (render(blk) || "") }
+        end
         render_liquid("_element.html.liquid", {
                         "tag" => "div",
                         "extra_attrs" => attrs,
@@ -1238,7 +1269,13 @@ module Metanorma
           pubid_html = nil
         end
 
-        content_html = render_bibitem_content(item)
+        # An identifier in the presentation tag can stand alone without
+        # formattedref. An ordinal alone still needs the metadata fallback.
+        content_html = if !pubid_html.to_s.strip.empty? && !item.formatted_ref
+                         ""
+                       else
+                         render_bibitem_content(item)
+                       end
 
         drop = Drops::BiblioEntryDrop.new(
           id: item_id,
@@ -1553,7 +1590,9 @@ module Metanorma
         end
 
         autonum = safe_attr(note, :autonum)
-        return "Note #{autonum} to entry:" if autonum && !autonum.to_s.empty?
+        if autonum && !autonum.to_s.empty?
+          return "Note #{element_autonum(note)} to entry:"
+        end
 
         "Note to entry:"
       end

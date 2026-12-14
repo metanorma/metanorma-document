@@ -26,7 +26,9 @@ module Metanorma
 
             if example?(source_note)
               label = designation_label(source_note, "EXAMPLE")
-              ModelBuilder.non_normative_example(paragraph: paragraphs, list: lists, preformat: preformats, label: label)
+              ModelBuilder.non_normative_example(id: example_target_id(source_note),
+                                                 paragraph: paragraphs, list: lists,
+                                                 preformat: preformats, label: label)
             elsif source_note.is_a?(admonition_block_class)
               ModelBuilder.non_normative_note(paragraph: paragraphs, list: lists,
                                               label: admonition_label(source_note))
@@ -100,6 +102,19 @@ module Metanorma
 
           def example?(source_note)
             source_note.is_a?(example_block_class)
+          end
+
+          # Xref targets address examples by their semantic anchor
+          # (e.g. <<example-a-1>> → <xref target="example-a-1"/>). The
+          # example emits its generated id, and the anchor registers
+          # onto it, so the IDREF resolves (XSD 1.0 C.4 integrity —
+          # leptris enforces it, libxml2 does not). Examples without a
+          # source id carry none.
+          def example_target_id(source_note)
+            id = attribute_string(source_note, :id)
+            return nil if id.empty?
+
+            id_generator.register_anchor(source_note, id)
           end
 
           def extract_paragraphs(source_note)
