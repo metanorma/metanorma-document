@@ -24,9 +24,11 @@ module Metanorma
       # where isodoc itself is wrong (ogc: a clause holding
       # <definitions> is counted twice, so isodoc skips a clause number;
       # jis: the participants list, written as source code, takes figure
-      # number 1 before isodoc turns it into a table).
+      # number 1 before isodoc turns it into a table; plateau: it reads
+      # the JIS model, so a JIS document resolves to the plateau flavor
+      # once metanorma-plateau is loaded, and its profile is JIS's).
       KALEIDL_FLAVORS = %w[iso gb m3aawg ogc dsa elf enosema icc jis oiml
-                           pdfa swf].freeze
+                           pdfa plateau swf].freeze
 
       module_function
 
