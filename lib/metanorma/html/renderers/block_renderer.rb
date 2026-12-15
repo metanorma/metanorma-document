@@ -21,6 +21,7 @@ module Metanorma
           recommendation: :render_nested_requirement,
           permission: :render_nested_requirement,
           admonition: :render_admonition,
+          fmt_source: :render_section_source,
         }.freeze
 
         SIMPLE_CHILDREN = {
@@ -54,6 +55,7 @@ module Metanorma
           quote: :render_quote,
           table: :render_table,
           formula: :render_formula,
+          figure: :render_figure,
         }.freeze
 
         def render_admonition_children(model)
@@ -450,7 +452,7 @@ module Metanorma
                                  "attrs" => attrs,
                                  "terms" => terms,
                                })
-          attached_notes_html(dl, html)
+          attached_notes_html(dl, list_title_html(dl) + html)
         end
 
         # Notes attached to a rendered list container (dl notes are not
