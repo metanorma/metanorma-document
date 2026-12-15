@@ -75,6 +75,12 @@ module Metanorma
       # the XML element their class maps (the flavor-free vocabulary of
       # the Metanorma grammar): the harness names no flavor.
       PREFACE_ELEMENTS = %w[preface].freeze
+
+      # Blocks whose figures isodoc leaves unnumbered in the flavors that
+      # call labelled_ancestor (isodoc LABELLED_ANCESTOR_ELEMENTS, less
+      # figure itself).
+      LABELLED_BLOCKS = %w[table note example requirement recommendation
+                           permission].freeze
       SECTION_ELEMENTS = %w[terms].freeze
       TERM_ELEMENTS = %w[term].freeze
 
@@ -244,8 +250,8 @@ module Metanorma
         # MN 112: "a ContentElement must be associated with a
         # LabelContext object if it has children to be labeled".
         context = context_for(type, annex) ||
-                  preface_context_for(element, kind) ||
-                  block_context_for(type, kind)
+          preface_context_for(element, kind) ||
+          block_context_for(type, kind)
         node["context"] = context if context && labeled_descendants?(node)
         node
       end
@@ -299,12 +305,6 @@ module Metanorma
       ensure
         @in_figure = outer
       end
-
-      # Blocks whose figures isodoc leaves unnumbered in the flavors that
-      # call labelled_ancestor (isodoc LABELLED_ANCESTOR_ELEMENTS, less
-      # figure itself).
-      LABELLED_BLOCKS = %w[table note example requirement recommendation
-                           permission].freeze
 
       # The block is told by its class, not its projected type: a table
       # marked unnumbered projects as an unnumbered section, and the
