@@ -165,6 +165,7 @@ module Metanorma
         @anchor_ids = {}
         @zero_id = nil
         profile = Kaleidl.load_profile(profile_path)
+        scope_jis_lists(profile["instances"])
         contexts = Array(profile["instances"]).select do |instance|
           instance["type"] == "LabelContext"
         end
@@ -224,6 +225,20 @@ module Metanorma
       private
 
       attr_reader :labels_by_id
+
+      # JIS list references count from 1 in each subclause. The JIS profile
+      # supplies only a clause list labeller, so deeper lists share its counter.
+      def scope_jis_lists(instances)
+        style = instances.find { |i| i["name"] == "JisLabelStyle" } or return
+        return if instances.any? { |i| i["name"] == "SubclauseListLabeller" }
+
+        list = instances.find { |i| i["name"] == "ListLabeller" } or return
+        properties = list["properties"].merge(
+          "id" => "subclause_list_labeller", "context" => { "ref" => "SubclauseContext" },
+        )
+        instances << list.merge("name" => "SubclauseListLabeller", "properties" => properties)
+        style["properties"]["labellers"] << "id:subclause_list_labeller"
+      end
 
       # Projects one model element and its numbered descendants onto the
       # LADL content tree.

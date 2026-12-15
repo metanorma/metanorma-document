@@ -177,6 +177,21 @@ RSpec.describe Metanorma::Html::Labeller do
     expect(numbers).to eq(%w[A 1 1 1])
   end
 
+  it "restarts JIS ordered list references in each subclause" do
+    list = ->(id) { components::Lists::OrderedList.new(id: id) }
+    first = standoc_sections::ClauseSection.new(id: "s1", ordered_lists: [list.("a")])
+    second = standoc_sections::ClauseSection.new(
+      id: "s2", ordered_lists: [list.("b"), list.("c")],
+    )
+    clause = standoc_sections::ClauseSection.new(id: "top", clause: [first, second])
+    doc = Metanorma::Standoc::Document::Root.new(
+      sections: standoc_sections::Sections.new(clause: [clause]),
+    )
+    jis = described_class.new(Metanorma::Html::LabelProfile.path_for("jis"), root: doc)
+
+    expect(%w[a b c].map { |id| jis.number_for_id(id) }).to eq(%w[1 1 2])
+  end
+
   it "numbers source code outside an example as a figure unless the flavor narrows it" do
     blocks = components::AncillaryBlocks
     example = blocks::ExampleBlock.new(id: "ex", sourcecode: [blocks::SourcecodeBlock.new(id: "src_in")])
