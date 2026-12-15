@@ -183,7 +183,13 @@ module Metanorma
                 end
         stage = nil if stage.respond_to?(:empty?) && stage.empty?
         if stage
-          label = { "in-force" => "Published" }.fetch(stage, stage.capitalize)
+          # Both maturity vocabularies name the published state: IHO's
+          # "in-force" and standoc's "published".
+          label = if %w[in-force published].include?(stage)
+                    chrome_string("published", "Published")
+                  else
+                    stage.capitalize
+                  end
           pub = Array(safe_attr(bibdata, :date)).find do |d|
             safe_attr(d, :type) == "published"
           end
@@ -204,10 +210,23 @@ module Metanorma
         dt = cover_doctype_value(bibdata)
         return nil unless dt
 
-        pretty = cover_date_text(dt) || dt.to_s
-        pretty = pretty.split("-").map(&:capitalize).join(" ")
+        pretty = i18n_doctype_label(dt)
         prefix = cover_publisher_prefix(bibdata)
         prefix ? "#{prefix} #{pretty}" : pretty
+      end
+
+      # The flavor's localized doctype label: the i18n `doctype` map
+      # ("doctype:\n  handbook: Handbuch") over the raw value, falling
+      # back to the capitalized raw value.
+      def i18n_doctype_label(doctype)
+        raw = cover_date_text(doctype) || doctype.to_s
+        map = i18n_labels["doctype"]
+        if map.is_a?(Hash)
+          value = map[raw] || map[raw.downcase] ||
+            map[raw.tr("-_", "_").downcase]
+          return value if value.is_a?(String) && !value.empty?
+        end
+        raw.split("-").map(&:capitalize).join(" ")
       end
 
       def cover_doctype_id(bibdata)
@@ -260,7 +279,8 @@ module Metanorma
           on = cover_date_text(safe_attr(d, :on)) || cover_date_text(safe_attr(d, :from))
           next unless type && on
 
-          %(<span class="coverpage-date date-#{escape_html(type)}">#{escape_html(type.capitalize)}: #{escape_html(on)}</span>)
+          label = chrome_string(type, type.capitalize)
+          %(<span class="coverpage-date date-#{escape_html(type)}">#{escape_html(label)}: #{escape_html(on)}</span>)
         end
         return nil if items.empty?
 
@@ -971,7 +991,9 @@ module Metanorma
         fmt_def = safe_attr(term, :fmt_definition)
         return false unless fmt_def
 
-        candidates = Array(fmt_def.semx)
+        # A copy: Array() hands back the model's own collection, and
+        # appending to it made the definition its own child.
+        candidates = Array(fmt_def.semx).dup
         candidates << fmt_def if fmt_def.is_a?(Lutaml::Model::Serializable) &&
           !fmt_def.is_a?(Metanorma::Document::Components::Inline::SemxElement)
         candidates.any? { |n| semx_tree_has_source?(n) }
@@ -1321,7 +1343,13 @@ module Metanorma
           pubid_html = nil
         end
 
-        content_html = render_bibitem_content(item)
+        # An identifier in the presentation tag can stand alone without
+        # formattedref. An ordinal alone still needs the metadata fallback.
+        content_html = if !pubid_html.to_s.strip.empty? && !item.formatted_ref
+                         ""
+                       else
+                         render_bibitem_content(item)
+                       end
 
         drop = Drops::BiblioEntryDrop.new(
           id: item_id,
@@ -1553,10 +1581,17 @@ module Metanorma
         section_id = safe_attr(section, :id)
         title_content = render_mixed_inline(title_element)
         title_text = extract_plain_text(title_element)
-        register_toc_entry(id: section_id, level: level, text: title_text)
-
         @current_section_id = section_id
         @current_section_number = title_text
+
+        if safe_attr(section, :inline_header) && !safe_attr(section, :title)
+          return render_liquid("_inline_span.html.liquid", {
+                                 "attrs" => ' class="zzMoveToFollowing inline-header"',
+                                 "content" => "<b>#{title_content}</b>",
+                               })
+        end
+
+        register_toc_entry(id: section_id, level: level, text: title_text)
 
         h = "h#{[[level, 6].min, 1].max}"
         title_class = default_class.empty? ? "" : " class=\"#{default_class}\""

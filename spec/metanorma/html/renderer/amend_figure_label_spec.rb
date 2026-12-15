@@ -5,26 +5,48 @@ require "spec_helper"
 require "metanorma/html/generator"
 
 # Figures added by an amendment carry no numbered caption in the raw
-# <newcontent>; the HTML renderer used to print the bare title and lose
-# the "Figure A.1 — " label that the legacy isodoc output shows.
+# <newcontent>. The "Figure A.1 — " prefix follows isodoc's amend
+# numbering: the figure's own number, the amend's autonumber for the first
+# figure, and the previous number continued for the next ones.
 RSpec.describe "HTML renderer amendment figure caption" do
   let(:path) do
     File.expand_path("../../../fixtures/iso/amd/document-en.final.presentation.xml",
                      __dir__)
   end
-  let(:page) do
-    Nokogiri::HTML(
-      Metanorma::Html::Generator.generate(
-        Metanorma::Iso::Document::Root.from_xml(File.read(path)),
-      ),
-    )
+  let(:xml) { File.read(path) }
+  let(:first_title) { "Conical (Boerner-type) divider" }
+  let(:second_title) do
+    "Multiple-slot (riffle-type) divider with two collection boxes"
   end
 
-  it "prefixes the caption with the figure label from the amend autonumber" do
-    source = Nokogiri::XML(File.read(path))
-    source.remove_namespaces!
-    label = source.at_xpath("//amend/autonumber[@type='figure']").text
-    captions = page.css(".AmendNewcontent figcaption").map { |c| c.text.strip }
-    expect(captions).to include(a_string_starting_with("Figure #{label} — "))
+  def captions(source)
+    page = Nokogiri::HTML(
+      Metanorma::Html::Generator.generate(
+        Metanorma::Iso::Document::Root.from_xml(source),
+      ),
+    )
+    page.css(".AmendNewcontent figcaption").map { |c| c.text.strip }
+  end
+
+  it "uses a figure's own number and continues it for the next figure" do
+    expect(captions(xml))
+      .to eq(["Figure A.1 — #{first_title}", "Figure A.2 — #{second_title}"])
+  end
+
+  it "starts from the autonumber when the first figure has no number" do
+    source = xml.sub(' number="A.1" original-id="fig1"', ' original-id="fig1"')
+    expect(captions(source))
+      .to eq(["Figure A.1 — #{first_title}", "Figure A.2 — #{second_title}"])
+  end
+
+  it "leaves figures bare when the amend gives them no number" do
+    source = xml.sub(' number="A.1" original-id="fig1"', ' original-id="fig1"')
+      .sub('<autonumber type="figure">A.1</autonumber>', "")
+    expect(captions(source)).to eq([first_title, second_title])
+  end
+
+  it "gives an unnumbered figure no prefix" do
+    source = xml.sub('<figure anchor="fig1"', '<figure unnumbered="true" anchor="fig1"')
+    expect(captions(source).first).to eq(first_title)
   end
 end

@@ -50,8 +50,18 @@ module Metanorma
           attribute :dl,
                     "Metanorma::Document::Components::Lists::DefinitionList"
 
+          # Quotations, such as an epigraph set inside a tip.
+          attribute :quote,
+                    "Metanorma::Document::Components::MultiParagraph::QuoteBlock",
+                    collection: true
+
           attribute :paragraphs,
                     Metanorma::Document::Components::Paragraphs::ParagraphBlock,
+                    collection: true
+
+          # A figure set inside the admonition (a boxed example with its picture).
+          attribute :figure,
+                    "Metanorma::Document::Components::AncillaryBlocks::FigureBlock",
                     collection: true
 
           # Presentation-specific elements
@@ -86,6 +96,8 @@ module Metanorma
             map_element "ul", to: :ul
             map_element "ol", to: :ol
             map_element "dl", to: :dl
+            map_element "quote", to: :quote
+            map_element "figure", to: :figure
             map_element "fmt-name", to: :fmt_name
           end
         end

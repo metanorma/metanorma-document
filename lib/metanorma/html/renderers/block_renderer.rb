@@ -16,15 +16,20 @@ module Metanorma
           figure: :render_figure,
           quote: :render_quote,
           formula: :render_formula,
+          notes: :render_note,
           requirement: :render_nested_requirement,
           recommendation: :render_nested_requirement,
           permission: :render_nested_requirement,
+          admonition: :render_admonition,
+          fmt_source: :render_section_source,
         }.freeze
 
         SIMPLE_CHILDREN = {
           paragraphs: :render_paragraph,
         }.freeze
 
+        # Every block the note model reads; a block missing here is parsed
+        # and then silently dropped from the page.
         NOTE_CHILDREN = {
           paragraphs: :render_paragraph,
           semx: :render_note_semx_content,
@@ -32,6 +37,11 @@ module Metanorma
           ol: :render_ordered_list,
           dl: :render_definition_list,
           quote: :render_quote,
+          formula: :render_formula,
+          sourcecode: :render_sourcecode,
+          table: :render_table,
+          figure: :render_figure,
+          example: :render_example,
         }.freeze
 
         # Admonitions carry the full block range (BSI commentary lists,
@@ -45,6 +55,7 @@ module Metanorma
           quote: :render_quote,
           table: :render_table,
           formula: :render_formula,
+          figure: :render_figure,
         }.freeze
 
         def render_admonition_children(model)
@@ -348,6 +359,7 @@ module Metanorma
                                      })
           notes = safe_attr(list, :note)
           note_parts = Array(notes).filter_map { |note| coordinator.render(note) || "" }
+          items_html = list_title_html(list) + items_html
           return items_html if note_parts.empty?
 
           note_html = render_liquid("_element.html.liquid", {
@@ -358,6 +370,20 @@ module Metanorma
                                       "content" => note_parts.join,
                                     })
           items_html + note_html
+        end
+
+        def list_title_html(list)
+          name = safe_attr(list, :fmt_name) || safe_attr(list, :name)
+          return "" unless name
+
+          title = coordinator.render_inline_element(name).to_s.strip
+          return "" if title.empty?
+
+          render_liquid("_element.html.liquid", {
+                          "tag" => "p",
+                          "extra_attrs" => element_attrs(class: "list-title"),
+                          "content" => title,
+                        })
         end
 
         def render_list_item_content(li, labeled: false)
@@ -426,7 +452,7 @@ module Metanorma
                                  "attrs" => attrs,
                                  "terms" => terms,
                                })
-          attached_notes_html(dl, html)
+          attached_notes_html(dl, list_title_html(dl) + html)
         end
 
         # Notes attached to a rendered list container (dl notes are not
@@ -568,6 +594,53 @@ module Metanorma
           render_liquid("_sourcecode.html.liquid", { "block" => drop })
         end
 
+        # A <sourcecode> body may carry embedded document elements —
+        # semx/xref cross-references into the listing (hyperlinked
+        # schemas), bookmarks. Text runs render highlighted as usual;
+        # elements render as their inline HTML inside the code, as the
+        # legacy IsoDoc engine did (it walked the listing's children and
+        # parsed each). The raw content is markup-encoded: real elements
+        # are literal tags, code angle brackets are entities, so the
+        # fragment parses as XML.
+        def render_code_body_html(raw, lang: nil)
+          require "moxml"
+          frag = Moxml.parse("<z>#{raw}</z>").root
+          render_code_node(frag, lang: lang)
+        end
+
+        def render_code_node(node, lang: nil)
+          node.children.map do |child|
+            if child.text?
+              XmlHighlighter.highlight(child.text, lang: lang)
+            else
+              render_code_element(child, lang: lang)
+            end
+          end.join
+        end
+
+        def render_code_element(el, lang: nil)
+          case el.name
+          when "callout"
+            escape_html("<#{el.text}>")
+          when "bookmark"
+            id = el["anchor"] || el["id"]
+            %(<a id="#{escape_html(id.to_s)}"></a>)
+          when "fmt-xref", "xref"
+            inner = render_code_node(el, lang: lang)
+            target = el["target"] || el["to"]
+            if target
+              %(<a class="xref" href="##{escape_html(target)}">#{inner}</a>)
+            else
+              inner
+            end
+          else
+            # Presentation wrappers (semx et al) and anything unknown:
+            # tags drop, content keeps, matching the listing's decoded
+            # text semantics.
+            render_code_node(el, lang: lang)
+          end
+        end
+
         def render_formula(formula, **_opts)
           return nil if coordinator.skip_coverpage_node?(formula)
 
@@ -645,8 +718,12 @@ module Metanorma
         end
 
         def render_bookmark(bookmark, **_opts)
+          # Presentation XML moves the bookmark's id into @anchor (with
+          # @id kept only as the internal uuid on the base class); xrefs
+          # target the anchor value, so that is the rendered id.
+          id = safe_attr(bookmark, :anchor) || safe_attr(bookmark, :id)
           render_liquid("_bookmark.html.liquid", {
-                          "id" => escape_html(safe_attr(bookmark, :id).to_s),
+                          "id" => escape_html(id.to_s),
                         })
         end
 

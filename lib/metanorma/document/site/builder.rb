@@ -1,10 +1,12 @@
 # frozen_string_literal: true
 
 require "fileutils"
+require "cgi"
 require "json"
 require "pathname"
 require_relative "graph"
 require_relative "asset_paths"
+require_relative "collection_files"
 require_relative "link_resolver"
 require_relative "output_writer"
 require_relative "reading_order"
@@ -22,66 +24,114 @@ module Metanorma
       class Builder
         include ModelAccess
 
+        # The ids of a page just rendered by this builder, to check the
+        # fragments links point at (the builder's own output, not a document).
+        PAGE_ID = /\sid="([^"]*)"/
+
         # missing_links lists every missing target; missing_by_class and
         # duplicate_anchors (counts per class) are the readable summary.
         # Citation-class misses name works outside the collection and do not
         # fail a build; any other missing target does.
         Report = Struct.new(:pages, :links, :missing_links, :missing_by_class,
                             :missing_assets, :duplicate_anchors,
-                            :generated_ids, :source_relative_links, keyword_init: true) do
+                            :generated_ids, :source_relative_links,
+                            :carried_files, :missing_files, :carried_broken_links,
+                            :not_carried, :broken_fragments, :documents, :unmapped_hotspots,
+                            :failed_members,
+                            keyword_init: true) do
           def to_h
             { pages: pages, links: links, missing_by_class: missing_by_class,
               missing_links: missing_links, missing_assets: missing_assets,
               duplicate_anchors: duplicate_anchors,
               sections_without_id: generated_ids,
-              source_relative_links: source_relative_links }
+              source_relative_links: source_relative_links,
+              carried_files: carried_files, missing_files: missing_files,
+              carried_broken_links: carried_broken_links,
+              unmapped_hotspots: unmapped_hotspots,
+              not_carried: not_carried,
+              broken_fragments: broken_fragments, documents: documents,
+              **(failed_members ? { failed_members: failed_members } : {}),
+              gate: gate }
           end
 
           def failed?
-            missing_by_class.except("citation").any? || missing_assets.any?
+            gate_failures.any?
+          end
+
+          # What a CI gate reads: pass is false when any of reasons applies.
+          def gate
+            { pass: !failed?, reasons: gate_failures }
+          end
+
+          private
+
+          def gate_failures
+            { "missing links" => missing_by_class.except("citation").values.sum,
+              "missing assets" => missing_assets.size,
+              "missing files" => Array(missing_files).size,
+              "broken fragments" => Array(broken_fragments).size,
+              "failed members" => Array(failed_members).size }
+              .select { |_, count| count.positive? }.map { |name, count| "#{count} #{name}" }
           end
         end
 
         # files is {key => path of the member's presentation XML}: it lets
         # links between members written as file paths resolve. title names
-        # the collection on its cover.
+        # the collection on its cover. root is the build folder whose files
+        # beside the documents (schema pages, attachments) go into the site.
+        # rubocop:disable Metrics/ParameterLists
         def initialize(collection, documents:, directories: {}, flavor: nil,
-                       files: {}, title: nil)
+                       files: {}, title: nil, root: nil, resolver: nil)
+          # rubocop:enable Metrics/ParameterLists
           @documents = documents
+          @member_files = files
+          @collection_files = root && CollectionFiles.new(root)
           @directories = directories
           @title = title
           @flavor_options = flavor ? { flavor: flavor } : {}
-          @graph = Graph.new(collection, documents: documents)
-          @resolver = LinkResolver.new(@graph, members: files)
+          @graph = Graph.new(collection, documents: documents, hash_content: false)
+          @resolver = resolver&.tap { |given| given.enter(@graph) } ||
+            LinkResolver.new(@graph, members: files, files: @collection_files)
           @addresses = @resolver.addresses
           @roots = @graph.roots.to_h { |root| [root.document_key, root] }
           @missing_assets = []
           @assets = AssetPaths.new
           @order = ReadingOrder.new(@graph)
           @placed = {}.compare_by_identity
+          @page_ids = {}
+          @numbering_cache = {}.compare_by_identity
         end
 
         def build(out_dir)
-          @writer = OutputWriter.new(File.expand_path(out_dir))
-          place_images
-          pages = [*@graph.roots, *@graph.nodes]
-          pages.each { |node| write_page(node) }
-          write_index
-          report = make_report(pages)
+          pages = write_pages(OutputWriter.new(File.expand_path(out_dir)))
+          served = carry_files
+          write_index(served)
+          report = make_report(pages, served)
           @writer.write("site-report.json", JSON.pretty_generate(report.to_h))
           report
+        end
+
+        # The ids of each page written, and the images that were not found.
+        attr_reader :page_ids, :missing_assets
+
+        # Renders every page of the collection into writer; returns the nodes.
+        def write_pages(writer)
+          @writer = writer
+          place_images
+          [*@graph.roots, *@graph.nodes].each { |node| write_page(node) }
         end
 
         private
 
         def write_page(node)
-          @writer.write(@addresses.file(node), with_page_state(node) { render(node) })
+          html = with_page_state(node) { render(node) }
+          @page_ids[@addresses.file(node)] = html.scan(PAGE_ID).flatten.to_set
+          @writer.write(@addresses.file(node), html)
         end
 
         def render(node)
           document = @documents.fetch(node.document_key)
-          renderer = Html::Generator.renderer_for(document, **@flavor_options).new
-          renderer.extend(Html::SitePage)
+          renderer = new_renderer(document)
           renderer.site_page = Html::SitePage::Page.new(
             node: node, graph: @graph, resolver: @resolver, order: @order,
           )
@@ -89,7 +139,37 @@ module Metanorma
           renderer.generate_full_document(document, **@flavor_options)
         end
 
-        def write_index
+        # The printed numbers belong to the document, not to the page, so
+        # one labeller per document serves all of its pages.
+        module SharedNumbering
+          attr_writer :numbering_cache
+
+          private
+
+          def flavor_numbering
+            @numbering_cache.fetch(@document) { @numbering_cache[@document] = super }
+          end
+        end
+
+        def new_renderer(document)
+          renderer = Html::Generator.renderer_for(document, **@flavor_options).new
+          renderer.extend(Html::SitePage)
+          renderer.extend(SharedNumbering)
+          renderer.numbering_cache = @numbering_cache
+          renderer
+        end
+
+        # Copies the carried folders and every file a page links to; returns
+        # all the files the site holds beside its pages, relative to the root.
+        def carry_files
+          return [] unless @collection_files
+
+          served = (@collection_files.carried + @resolver.used_files).uniq.sort
+          served.each { |file| @writer.copy(File.join(@collection_files.root, file), file) }
+          served
+        end
+
+        def write_index(served)
           documents = @graph.roots.map do |root|
             { "href" => @addresses.url(@addresses.file(root)), "title" => document_title(root) }
           end
@@ -97,7 +177,16 @@ module Metanorma
           @writer.write("index.html",
                         renderer.render_liquid("_site_index.html.liquid",
                                                "title" => @title || "Documents",
-                                               "documents" => documents))
+                                               "documents" => documents,
+                                               "files" => cover_files(served)))
+        end
+
+        # Carried files by folder, for the cover.
+        def cover_files(served)
+          served.group_by { |file| file.split("/").first }.map do |folder, files|
+            { "folder" => folder,
+              "files" => files.map { |file| { "href" => @addresses.url(file), "name" => file.delete_prefix("#{folder}/") } } }
+          end
         end
 
         def document_title(root)
@@ -163,8 +252,55 @@ module Metanorma
           end
         end
 
-        def make_report(pages)
+        # A link to a page's fragment whose page, as written, has no such id.
+        def broken_fragments
+          @resolver.links.select { |link| fragment_missing?(link) }
+            .map { |link| "#{link.node.document_key}: #{link.target}" }.uniq
+        end
+
+        def fragment_missing?(link)
+          return false unless link.target_node && link.fragment
+
+          !@page_ids.fetch(@addresses.file(link.target_node), Set.new).include?(CGI.escapeHTML(link.fragment))
+        end
+
+        # Counts per document of the collection, by key.
+        def per_document(pages)
+          missing = @resolver.links.select { |l| l.status == :missing && @resolver.link_class(l) != "citation" }
+          broken = broken_fragments
+          pages.group_by(&:document_key).to_h do |key, nodes|
+            links = @resolver.links.select { |link| link.node.document_key == key }
+            [key, { pages: nodes.size, links: links.group_by(&:status).transform_values(&:count),
+                    missing: missing.count { |link| link.node.document_key == key },
+                    broken_fragments: broken.count { |entry| entry.start_with?("#{key}: ") } }]
+          end
+        end
+
+        def carried_broken(served)
+          return [] unless @collection_files
+
+          @collection_files.carried.grep(CollectionFiles::PAGE)
+            .flat_map { |page| @collection_files.broken_in(page, served) }
+        end
+
+        def not_carried(served)
+          return [] unless @collection_files
+
+          members = @member_files.values.map do |file|
+            Pathname.new(file).relative_path_from(Pathname.new(@collection_files.root)).to_s
+          end
+          @collection_files.left_behind(served, members)
+        end
+
+        def make_report(pages, served)
           Report.new(
+            broken_fragments: broken_fragments,
+            documents: per_document(pages),
+            carried_files: @collection_files&.carried_counts || {},
+            missing_files: @resolver.missing_files.uniq,
+            unmapped_hotspots: @resolver.unmapped_hotspots.uniq,
+            carried_broken_links: carried_broken(served),
+            not_carried: not_carried(served),
             pages: pages.size,
             links: @resolver.counts,
             missing_links: @resolver.missing.map { |doc, target| "#{doc}: #{target}" },

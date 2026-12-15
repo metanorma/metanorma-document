@@ -30,9 +30,43 @@ module Metanorma
           graph.roots.each { |root| walk_document(root) }
         end
 
+        # Every anchor of one document, as id => Entry.
+        def entries_of(document_key)
+          @entries.each_value.select { |entry| entry.document_key == document_key }
+            .to_h { |entry| [entry.id, entry] }
+        end
+
         def lookup(document_key, id)
           @entries[[document_key, id]]
         end
+
+        # A compiled collection appends one suffix to every id of a member
+        # ("_iso10303-104") but leaves the hyperlinks inside its SVG
+        # diagrams as authored. The entry of id plus that suffix, if any.
+        def lookup_suffixed(document_key, id)
+          suffix = id_suffix(document_key)
+          return if suffix.nil? || id.end_with?(suffix)
+
+          lookup(document_key, "#{id}#{suffix}")
+        end
+
+        # The longest "_..." tail shared by more than half of a document's
+        # ids, or nil. It can hold underscores itself ("_a_member_name").
+        def id_suffix(document_key)
+          @id_suffixes ||= {}
+          return @id_suffixes[document_key] if @id_suffixes.key?(document_key)
+
+          ids = @entries.each_key.filter_map { |key, id| id if key == document_key }
+          counts = Hash.new(0)
+          ids.each { |id| tails(id).each { |tail| counts[tail] += 1 } }
+          shared = counts.select { |_, count| count * 2 > ids.size }.keys
+          @id_suffixes[document_key] = shared.max_by(&:length)
+        end
+
+        def tails(id)
+          (1...id.length).filter_map { |at| id[at..] if id[at] == "_" }
+        end
+        private :tails
 
         # The id a heading or element carries in its page.
         def fragment_for(node)
@@ -89,7 +123,7 @@ module Metanorma
 
         def index_element(owner, child)
           id = val(child, :id)
-          return if owner.nil? || id.to_s.empty?
+          return if owner.nil? || id.to_s.empty? || !id_attribute?(child)
 
           add(owner, id, id, element_class(child))
           add_anchor(owner, child, id)
@@ -103,6 +137,12 @@ module Metanorma
           return if anchor.to_s.empty? || anchor == id || id.to_s.empty?
 
           add(owner, anchor, id, element_class(element), alias_of: true)
+        end
+
+        # A relaton identifier keeps its text in :id (map_content); that is
+        # a name for a work, not an anchor of the page.
+        def id_attribute?(element)
+          element.class.mappings_for(:xml).attributes.any? { |rule| rule.to == :id }
         end
 
         def element_class(element)

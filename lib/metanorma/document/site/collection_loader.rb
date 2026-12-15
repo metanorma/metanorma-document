@@ -2,6 +2,7 @@
 
 require "yaml"
 require_relative "builder"
+require_relative "checker"
 
 module Metanorma
   module Document
@@ -21,27 +22,33 @@ module Metanorma
         # source folder and presentation XML path (all by member key), and the
         # collection's title when the input names one.
         Source = Struct.new(:collection, :documents, :directories, :files,
-                            :title, keyword_init: true)
+                            :title, :root, keyword_init: true)
 
         def build(options)
           source = load(options)
+          if options.check
+            checker = Checker.new(source, flavor: options.flavor, jobs: options.jobs || 1)
+            return checker.check(options.output)
+          end
+
           Builder.new(source.collection, documents: source.documents,
                                          directories: source.directories,
                                          files: source.files,
                                          title: source.title,
+                                         root: source.root,
                                          flavor: options.flavor)
             .build(options.output)
         end
 
         def load(options)
           path = File.expand_path(options.input)
-          return load_directory(path, options) if File.directory?(path)
+          return load_directory(File.realpath(path), options).tap { |source| source.root = File.realpath(path) } if File.directory?(path)
 
           collection = parse_collection(path)
           source = if collection
-                     load_collection(path, collection, options.flavor)
+                     load_collection(path, collection, options)
                    else
-                     load_single(path, options.flavor)
+                     load_single(path, options)
                    end
           source.title ||= manifest(options)&.dig("manifest", "title")
           source
@@ -49,14 +56,37 @@ module Metanorma
 
         def load_directory(dir, options)
           listed = File.join(dir, "collection.presentation.xml")
-          if File.file?(listed)
+          if File.file?(listed) && lists_presentation_files?(listed)
             collection = parse_collection(listed)
             if collection && documents_of(Array(collection.entry)).any?
-              return load_collection(listed, collection, options.flavor)
+              source = load_collection(listed, collection, options)
+              source.title ||= manifest(options)&.dig("manifest", "title")
+              return source
             end
           end
 
           load_discovered(dir, options)
+        end
+
+        # suma's collection.presentation.xml names each member's semantic XML
+        # and every attachment, and embeds them all (hundreds of megabytes on
+        # a large collection): such a folder is read from documents/ instead.
+        # Streamed, and only up to the embedded documents.
+        def lists_presentation_files?(path)
+          File.open(path) do |io|
+            Nokogiri::XML::Reader(io).each do |node|
+              next unless node.node_type == Nokogiri::XML::Reader::TYPE_ELEMENT
+              break if node.local_name == "doc-container"
+
+              file = node.local_name == "entry" && node.attribute("fileref")
+              next if !file || node.attribute("attachment") == "true"
+
+              return file.end_with?(".presentation.xml")
+            end
+          end
+          true
+        rescue Nokogiri::XML::SyntaxError
+          true
         end
 
         # A build folder without a collection XML: one document per member
@@ -73,7 +103,7 @@ module Metanorma
             doc_container: files.keys.map { |key| DocumentCollection::DocContainer.new(id: key) },
           )
           Source.new(collection: collection,
-                     documents: files.transform_values { |file| parse(file, options.flavor) },
+                     documents: models(files, options),
                      directories: files.transform_values { |file| File.dirname(file) },
                      files: files, title: manifest&.dig("manifest", "title"))
         end
@@ -104,7 +134,7 @@ module Metanorma
           nil
         end
 
-        def load_collection(path, collection, flavor)
+        def load_collection(path, collection, options)
           refs = documents_of(Array(collection.entry))
           if Array(collection.doc_container).empty?
             collection.doc_container = refs.map do |entry|
@@ -116,7 +146,7 @@ module Metanorma
           dir = File.dirname(path)
           files = refs.to_h { |entry| [entry.target, File.expand_path(entry.fileref, dir)] }
           Source.new(collection: collection,
-                     documents: files.transform_values { |file| parse(file, flavor) },
+                     documents: models(files, options),
                      directories: files.transform_values { |file| File.dirname(file) },
                      files: files, title: title_of(collection))
         end
@@ -127,12 +157,19 @@ module Metanorma
           text.empty? ? nil : text
         end
 
-        def load_single(path, flavor)
+        # A check parses one member at a time itself, so none is parsed here.
+        def models(files, options)
+          return if options.respond_to?(:check) && options.check
+
+          files.transform_values { |file| parse(file, options.flavor) }
+        end
+
+        def load_single(path, options)
           key = File.basename(path).sub(/\..*\z/, "")
           collection = DocumentCollection::Root.new(
             doc_container: [DocumentCollection::DocContainer.new(id: key)],
           )
-          Source.new(collection: collection, documents: { key => parse(path, flavor) },
+          Source.new(collection: collection, documents: models({ key => path }, options),
                      directories: { key => File.dirname(path) }, files: { key => path })
         end
 

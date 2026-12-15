@@ -2,13 +2,22 @@ source "https://rubygems.org"
 
 gemspec
 
-gem "metanorma", "~> 2.5"
+# The consolidated metanorma gem carries the metanorma-standoc, isodoc,
+# metanorma-core and metanorma-utils bodies; the retired entries left the
+# bundle with the fold.
+gem "metanorma", "~> 3.0.1"
 gem "metanorma-cc"
-gem "metanorma-jis", "~> 1.2.9"
-gem "metanorma-m3aawg", "~> 2.2.10"
+gem "metanorma-iec", github: "metanorma/metanorma-iec", branch: "main"
+# Released flavors whose post-migration versions are still publishing
+# resolve through their migrated chore branches for now.
+gem "metanorma-iso", "~> 3.5.58"
+gem "metanorma-itu", github: "metanorma/metanorma-itu", branch: "main"
+gem "metanorma-jis", github: "metanorma/metanorma-jis", branch: "chore/metanorma-3-0-floor"
+gem "metanorma-m3aawg", github: "metanorma/metanorma-m3aawg", branch: "chore/metanorma-3-0-floor"
+gem "metanorma-mirror", github: "metanorma/metanorma-mirror", branch: "main"
+gem "metanorma-ogc", github: "metanorma/metanorma-ogc", branch: "main"
 gem "metanorma-oiml", "~> 0.1.8"
-gem "metanorma-plateau", "~> 1.3.9"
-gem "metanorma-standoc", "~> 3.5.42"
+gem "metanorma-plateau", github: "metanorma/metanorma-plateau", branch: "chore/metanorma-3-0-floor"
 gem "metanorma-taste", "~> 1.1.31"
 gem "nokogiri"
 gem "rake", "~> 13.0"
@@ -23,31 +32,10 @@ gem "benchmark-ips"
 gem "concurrent-ruby", "~> 1.3"
 gem "simplecov", require: false
 
-# Dependency sources. Default (no env vars): released gems, exactly the
-# contract downstream users get — CI and local dev must test that.
-# METANORMA_CI_EDGE=1   -> track upstream main branches (bleeding-edge CI,
-#                         the edge.yml workflow).
-# METANORMA_DEV_LOCAL=1 -> sibling checkouts on the author's machine.
 if ENV["METANORMA_CI_EDGE"]
   gem "canon", github: "lutaml/canon", branch: "main"
-  gem "isodoc", github: "metanorma/isodoc", branch: "main"
-  gem "metanorma-iec", github: "metanorma/metanorma-iec", branch: "main"
-  gem "metanorma-iso", github: "metanorma/metanorma-iso",
-                       branch: "feat/theme-logo-records"
-  gem "metanorma-itu", github: "metanorma/metanorma-itu", branch: "main"
-  gem "metanorma-mirror", github: "metanorma/metanorma-mirror", branch: "main"
-  gem "metanorma-ogc", github: "metanorma/metanorma-ogc", branch: "main"
   gem "mml", github: "plurimath/mml", branch: "main"
-else
-  gem "isodoc"
-  gem "metanorma-iec"
-  gem "metanorma-iso"
-  gem "metanorma-itu"
-  gem "metanorma-mirror"
-  gem "metanorma-ogc"
-end
-
-if ENV["METANORMA_DEV_LOCAL"]
+elsif ENV["METANORMA_DEV_LOCAL"]
   gem "canon", path: "../../lutaml/canon"
   gem "mml", path: "../../plurimath/mml"
 end

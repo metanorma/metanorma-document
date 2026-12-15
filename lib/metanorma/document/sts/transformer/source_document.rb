@@ -227,8 +227,14 @@ module Metanorma
             copyright_year
           end
 
+          # Sibling forewords can occur (national and international), and
+          # the model holds one or a list depending on the flavor gem.
+          def forewords
+            Array(typed_root.preface&.foreword)
+          end
+
           def foreword
-            typed_root.preface&.foreword
+            forewords.first
           end
 
           def introduction
@@ -241,7 +247,7 @@ module Metanorma
           # like one in a clause). A profile with further preface sections
           # (national forewords, endorsements) overrides this.
           def preface_sections
-            [foreword, introduction].compact
+            [*forewords, introduction].compact
           end
 
           # Top-level sections of every kind — <clause>, <terms>,

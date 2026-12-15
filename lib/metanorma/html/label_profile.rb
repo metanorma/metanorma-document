@@ -22,11 +22,26 @@ module Metanorma
       # Measured 2026-12-10 with script/label_parity.rb: every sample
       # document ran with no number differing from isodoc's, except
       # where isodoc itself is wrong (ogc: a clause holding
-      # <definitions> is counted twice, so isodoc skips a clause number).
-      KALEIDL_FLAVORS = %w[iso gb m3aawg ogc dsa elf enosema icc oiml
+      # <definitions> is counted twice, so isodoc skips a clause number;
+      # jis: the participants list, written as source code, takes figure
+      # number 1 before isodoc turns it into a table).
+      # plateau is out: it restarts table and figure numbers in each
+      # chapter ("Table 4-1"), which its profile does not, so kaleidl
+      # printed "Table 4-3" for the first table of chapter 4.
+      KALEIDL_FLAVORS = %w[iso gb m3aawg ogc dsa elf enosema icc jis oiml
                            pdfa swf].freeze
 
+      # Flavors whose isodoc numbers only <figure> as figures: OGC narrows
+      # isodoc's FIGURE_NO_CLASS (isodoc/ogc/xref.rb), so its source code
+      # blocks take no figure number.
+      FIGURE_ONLY_FLAVORS = %w[ogc].freeze
+
       module_function
+
+      # Whether the flavor numbers a source code block as a figure.
+      def sourcecode_figures?(flavor)
+        !FIGURE_ONLY_FLAVORS.include?(flavor.to_s)
+      end
 
       # Whether the flavor prints kaleidl's numbers.
       def kaleidl?(flavor)
