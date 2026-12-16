@@ -342,7 +342,7 @@ module Metanorma
                              "writing no pages (only site-report.json, when -o is given)") do
             options.check = true
           end
-          opts.on("--jobs N", Integer, "With --check: members checked side by side (default: 1)") do |jobs|
+          opts.on("--jobs N", Integer, "Members read side by side (default: 1)") do |jobs|
             options.jobs = jobs
           end
           opts.on("-o", "--output DIR", "Output directory (required without --check)") { |dir| options.output = dir }
