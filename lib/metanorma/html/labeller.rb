@@ -523,7 +523,7 @@ module Metanorma
           klass = self.class.model_class(block_name)
           next unless klass && element.is_a?(klass)
 
-          return [:other, "other"] if unnumbered_nested_figure?(type)
+          return [:other, "other"] if unnumbered_block?(element, type)
 
           return [:block, nested_figure_type(type)]
         end
@@ -534,6 +534,13 @@ module Metanorma
         end
 
         [:other, "other"]
+      end
+
+      # isodoc numbers no units note (iso xref.rb), so it takes no
+      # number from the notes that follow it.
+      def unnumbered_block?(element, type)
+        attribute_value(element, :type_attr) == "units" ||
+          unnumbered_nested_figure?(type)
       end
 
       def nested_figure_type(type)
