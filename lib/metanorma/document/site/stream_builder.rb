@@ -169,10 +169,16 @@ module Metanorma
           @page_ids = {}
         end
 
+        # The index comes first, so that a member that cannot be read leaves no
+        # output folder behind.
+        def build(out_dir)
+          @index = Index.new(each_member { |key| member(key).index_entry })
+          super
+        end
+
         # Returns one entry per page written, for the report.
         def write_pages(writer)
           @writer = writer
-          @index = Index.new(each_member { |key| member(key).index_entry })
           results = each_member do |key|
             member(key, @index).render_member(writer)
           end
@@ -216,25 +222,47 @@ module Metanorma
                      files: @member_files, flavor: @flavor, resolver: resolver)
         end
 
-        # The block's result for every member, in collection order.
+        # The block's result for every member, in collection order. The first
+        # member to fail stops the rest.
         def each_member(&block)
           return @keys.map(&block) unless self.class.fork?
 
-          Dir.mktmpdir("to-site") do |dir|
-            run_workers(dir, &block)
-            @keys.each_index.map { |index| result_of(dir, index) }
-          end
+          Dir.mktmpdir("to-site") { |dir| run_workers(dir, &block) }
         end
 
         def run_workers(dir)
+          results = Array.new(@keys.size)
           running = {}
           @keys.each_with_index do |key, index|
-            running.delete(Process.wait) while running.size >= @jobs
-            running[fork_worker(File.join(dir, index.to_s)) { yield key }] = key
+            reap(running, dir, results) while running.size >= @jobs
+            running[fork_worker(File.join(dir, index.to_s)) { yield key }] = index
           end
-          running.each_key { |pid| Process.wait(pid) }
+          reap(running, dir, results) until running.empty?
+          results
+        ensure
+          stop(running)
         end
 
+        # Waits on this build's own processes only: a caller's other children
+        # are its own to collect.
+        def reap(running, dir, results)
+          pid = running.keys.find { |child| Process.wait(child, Process::WNOHANG) }
+          return sleep(0.05) unless pid
+
+          index = running.delete(pid)
+          results[index] = result_of(dir, index)
+        end
+
+        def stop(running)
+          running.to_h.each_key do |pid|
+            Process.kill(:KILL, pid)
+            Process.wait(pid)
+          rescue Errno::ESRCH, Errno::ECHILD
+            next
+          end
+        end
+
+        # The result appears whole or not at all.
         def fork_worker(path)
           fork do
             outcome = begin
@@ -242,7 +270,9 @@ module Metanorma
             rescue StandardError, SystemStackError => e
               [:error, e]
             end
-            File.binwrite(path, dump(outcome))
+            File.binwrite("#{path}.part", dump(outcome))
+            File.rename("#{path}.part", path)
+          ensure
             exit!(0)
           end
         end

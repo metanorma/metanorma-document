@@ -53,10 +53,40 @@ RSpec.describe Metanorma::Document::Site::StreamBuilder do
     expect(loader).not_to have_received(:parse)
   end
 
-  it "raises what reading a member raised" do
+  it "raises what reading a member raised, leaving no output folder" do
     allow(loader).to receive(:parse).and_raise(ArgumentError, "bad member")
+    folder = File.join(out, "site")
 
-    expect { loader.build(options(out)) }
+    expect { loader.build(options(folder)) }
       .to raise_error(ArgumentError, "bad member")
+    expect(File.exist?(folder)).to be(false)
+  end
+
+  it "stops at the first member that fails" do
+    seen = File.join(out, "seen")
+    allow(loader).to receive(:parse) do |file, _flavor|
+      File.write(seen, "#{file}\n", mode: "a")
+      raise ArgumentError, "bad member"
+    end
+
+    expect { loader.build(options(File.join(out, "site"))) }
+      .to raise_error(ArgumentError)
+    expect(File.readlines(seen).size).to eq(1)
+  end
+
+  it "names the member whose process was lost" do
+    skip "needs fork" unless described_class.fork?
+    allow(loader).to receive(:parse) { exit!(1) }
+
+    expect { loader.build(options(File.join(out, "site"))) }
+      .to raise_error(/process reading lantern-\w+ ended without a result/)
+  end
+
+  it "leaves the caller's other child processes to the caller" do
+    skip "needs fork" unless described_class.fork?
+    other = spawn("exit 3")
+    loader.build(options(out, jobs: 2))
+
+    expect(Process.wait2(other).last.exitstatus).to eq(3)
   end
 end
