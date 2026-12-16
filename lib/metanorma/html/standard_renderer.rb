@@ -373,13 +373,31 @@ module Metanorma
         parts.join
       end
 
+      # ISO registers its own render_clause, which renders the title and
+      # body separately. Share the paragraph label path for inline numbers.
+      def render(node, **opts)
+        return super unless node.respond_to?(:inline_header) && node.inline_header
+        return super unless lookup_dispatch(node.class, :render_registry) == :render_clause
+
+        inline = inline_clause_paragraph(node)
+        return super unless inline
+        return if skip_coverpage_node?(node)
+
+        render_clause_body(node, opts.fetch(:level, 1), inline)
+      end
+
       def render_clause_section(section, level: 1, **)
+        render_clause_body(section, level, inline_clause_paragraph(section))
+      end
+
+      def render_clause_body(section, level, inline)
         previous = @inline_clause
-        @inline_clause = inline_clause_paragraph(section)
+        @inline_clause = inline
         render_section(section, level: level, with_subsections: true)
       ensure
         @inline_clause = previous
       end
+      private :render_clause_body
 
       def inline_clause_paragraph(section)
         return unless safe_attr(section, :inline_header)

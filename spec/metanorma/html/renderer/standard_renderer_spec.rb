@@ -14,6 +14,25 @@ RSpec.describe Metanorma::Html::StandardRenderer do
   let(:page) { Nokogiri::HTML(html) }
 
   describe "#render_section" do
+    context "with an untitled inline clause in an ISO document" do
+      let(:xml) do
+        super().sub("<sections>", <<~XML)
+          <sections>
+          <clause id="UNT" untitled="true" inline-header="true">
+            <fmt-title depth="1"><span class="fmt-caption-label">9.</span></fmt-title>
+            <p id="UP">Level one text UNTITLED-L1.</p>
+          </clause>
+        XML
+      end
+
+      it "places the number at the start of the ISO paragraph" do
+        paragraph = page.at_css("#UNT > p#UP")
+        expect(paragraph.text).to match(/\A\d+\.\u00a0Level one text UNTITLED-L1\.\z/)
+        expect(paragraph.at_css("span.inline-header > b").text).to match(/\A\d+\.\z/)
+        expect(page.css("#UNT > span.inline-header")).to be_empty
+      end
+    end
+
     context "with a title-less inline clause" do
       let(:renderer) { described_class.new }
       let(:xml) do
