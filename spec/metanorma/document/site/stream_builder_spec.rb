@@ -45,6 +45,17 @@ RSpec.describe Metanorma::Document::Site::StreamBuilder do
     expect(files(File.join(out, "streamed"))).to eq(files(whole))
   end
 
+  it "parses each member once" do
+    seen = File.join(out, "seen")
+    allow(loader).to receive(:parse).and_wrap_original do |parse, *args|
+      File.write(seen, "#{args.first}\n", mode: "a")
+      parse.call(*args)
+    end
+    loader.build(options(File.join(out, "site")))
+
+    expect(File.readlines(seen).size).to eq(2)
+  end
+
   it "parses no member in the process that holds the index" do
     skip "needs fork" unless described_class.fork?
     allow(loader).to receive(:parse).and_call_original

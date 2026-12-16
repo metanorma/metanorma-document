@@ -184,13 +184,18 @@ module Metanorma
         end
 
         def parse(path, flavor)
+          model_class(path, flavor).from_xml(File.read(path))
+        end
+
+        # The root model class of a member; naming it loads its flavor.
+        def model_class(path, flavor)
           step = Mirror::Output::Pipeline::Steps::ParseXml.new
           # infer_flavor answers "" for an absolute path with a leading "/".
           inferred = step.infer_flavor(path).to_s
           named = flavor || (inferred.empty? ? "standoc" : inferred)
           canonical = CLI.canonical_flavor(named).to_s
           name = canonical.empty? ? named : canonical
-          step.flavor_class(name).from_xml(File.read(path))
+          step.flavor_class(name)
         end
       end
     end

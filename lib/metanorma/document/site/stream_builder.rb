@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "tmpdir"
+require "zlib"
 require_relative "builder"
 
 module Metanorma
@@ -10,7 +11,8 @@ module Metanorma
       # time. A first pass records what other members can link to; a second
       # renders each member against that index. Every member is read in a
       # process of its own, because Ruby keeps the memory a model used until
-      # its process ends.
+      # its process ends. Parsing is the slow part, so the first pass saves
+      # each model for the second, which loads it many times faster.
       class StreamBuilder < Builder
         # A member or one of its pages, as seen from outside that member.
         Remote = Struct.new(:document_key, :file)
@@ -172,8 +174,11 @@ module Metanorma
         # The index comes first, so that a member that cannot be read leaves no
         # output folder behind.
         def build(out_dir)
-          @index = Index.new(each_member { |key| member(key).index_entry })
-          super
+          Dir.mktmpdir("to-site-models") do |dir|
+            @models = dir
+            @index = Index.new(each_member { |key| member(key).index_entry })
+            super
+          end
         end
 
         # Returns one entry per page written, for the report.
@@ -217,9 +222,43 @@ module Metanorma
                                                  members: @member_files,
                                                  files: @collection_files)
           Member.new(collection,
-                     documents: { key => CollectionLoader.parse(file, @flavor) },
+                     documents: { key => index ? restore(key, file) : parse_and_save(key, file) },
                      directories: { key => File.dirname(file) },
                      files: @member_files, flavor: @flavor, resolver: resolver)
+        end
+
+        def saved(key)
+          File.join(@models, @keys.index(key).to_s)
+        end
+
+        def parse_and_save(key, file)
+          model = CollectionLoader.parse(file, @flavor)
+          begin
+            data = Marshal.dump(model)
+            File.binwrite(saved(key), Zlib::Deflate.deflate(data, Zlib::BEST_SPEED))
+          rescue TypeError
+            # A model that cannot be saved is parsed again.
+          end
+          model
+        end
+
+        # The file is this build's own, in its own temporary folder.
+        def restore(key, file)
+          path = saved(key)
+          return CollectionLoader.parse(file, @flavor) unless File.file?(path)
+
+          CollectionLoader.model_class(file, @flavor)
+          data = Zlib::Inflate.inflate(File.binread(path))
+          File.delete(path)
+          load_model(data) || CollectionLoader.parse(file, @flavor)
+        end
+
+        # nil when this process cannot read the model back, for one because a
+        # class in it is only loaded by parsing.
+        def load_model(data)
+          Marshal.load(data) # rubocop:disable Security/MarshalLoad
+        rescue ArgumentError, NameError
+          nil
         end
 
         # The block's result for every member, in collection order. The first
