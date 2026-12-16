@@ -56,6 +56,19 @@ RSpec.describe Metanorma::Document::Site::StreamBuilder do
     expect(File.readlines(seen).size).to eq(2)
   end
 
+  it "still builds when a parsed model cannot be saved for lack of disk" do
+    loader.build(options(File.join(out, "normal")))
+    allow(File).to receive(:binwrite).and_wrap_original do |write, path, *rest|
+      next write.call(path, *rest) unless path.include?("to-site-models")
+
+      write.call(path, "half a model")
+      raise Errno::ENOSPC
+    end
+    loader.build(options(File.join(out, "full")))
+
+    expect(files(File.join(out, "full"))).to eq(files(File.join(out, "normal")))
+  end
+
   it "parses no member in the process that holds the index" do
     skip "needs fork" unless described_class.fork?
     allow(loader).to receive(:parse).and_call_original

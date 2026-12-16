@@ -329,7 +329,8 @@ module Metanorma
       def self.to_site(argv)
         options = parse_to_site_options(argv)
         require_relative "site/collection_loader"
-        # A site build is long and almost all Ruby: YJIT takes about 40% off.
+        # A site build is long and almost all Ruby, so YJIT shortens it, for
+        # a little more memory.
         RubyVM::YJIT.enable if defined?(RubyVM::YJIT.enable)
         report = Site::CollectionLoader.build(options)
         puts JSON.pretty_generate(report.to_h)

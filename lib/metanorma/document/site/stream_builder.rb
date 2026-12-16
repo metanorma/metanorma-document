@@ -236,8 +236,10 @@ module Metanorma
           begin
             data = Marshal.dump(model)
             File.binwrite(saved(key), Zlib::Deflate.deflate(data, Zlib::BEST_SPEED))
-          rescue TypeError
-            # A model that cannot be saved is parsed again.
+          rescue TypeError, SystemCallError
+            # A model that cannot be saved, or a disk too full to hold it,
+            # means parsing again; a partly written file must not be read.
+            FileUtils.rm_f(saved(key))
           end
           model
         end
