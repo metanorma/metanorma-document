@@ -1223,6 +1223,7 @@ level = 1)
               content_html << (render(block) || "")
             end
           end
+          content_html << @inline_renderer.fn_source_parts(entry.source_fn).join
           Drops::FootnoteDrop.new(entry, content_html)
         end
 

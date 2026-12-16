@@ -710,7 +710,7 @@ module Metanorma
         # shown in the inline popup.
         def fn_source_parts(fn)
           Array(safe_attr(fn, :fmt_source)).map do |source|
-            %(<span class="source">#{render_mixed_inline(source)}</span>)
+            %( <span class="source">#{render_mixed_inline(source)}</span>)
           end
         end
 

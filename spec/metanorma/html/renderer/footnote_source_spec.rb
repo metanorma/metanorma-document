@@ -11,7 +11,9 @@ RSpec.describe "HTML renderer footnote source" do
     xml = <<~XML
       <metanorma xmlns="https://www.metanorma.org/ns/standoc" type="presentation">
         <bibdata type="standard"><title language="en">T</title></bibdata>
-        <sections><clause id="c1"><fmt-title>1</fmt-title><table id="t1"><tbody><tr><td>Cell<fn reference="1">
+        <sections><clause id="c1"><fmt-title>1</fmt-title>
+          <p>Text<fn reference="2"><p>Body note.</p><fmt-source><semx element="source">(SOURCE: Sample Register 8)</semx></fmt-source></fn></p>
+          <table id="t1"><tbody><tr><td>Cell<fn reference="1">
           <p>Footnote body.</p><fmt-source>(SOURCE: Sample Register 7)</fmt-source>
         </fn></td></tr></tbody></table></clause></sections>
       </metanorma>
@@ -21,6 +23,12 @@ RSpec.describe "HTML renderer footnote source" do
         Metanorma::Iso::Document::Root.from_xml(xml),
       ),
     )
+  end
+
+  it "shows the source in the popup and the end list of a body footnote" do
+    [".fn-popup", ".footnotes"].each do |selector|
+      expect(page.css(selector).text.gsub(/\s+/, " ")).to include("Body note. (SOURCE: Sample Register 8)")
+    end
   end
 
   it "shows the source under the table with the footnote" do
