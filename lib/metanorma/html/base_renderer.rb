@@ -1207,12 +1207,9 @@ level = 1)
         return nil if @footnote_collector.empty?
 
         drops = @footnote_collector.to_a.map do |entry|
-          content_html = ""
-          if entry.content && !entry.content.empty?
-            content_html = Array(entry.content).filter_map do |p|
-              render_paragraph(p)
-            end.join
-          end
+          content_html = Array(entry.content).filter_map do |p|
+            render_paragraph(p)
+          end.join
           # Footnotes may carry list/table block children (OIML R 7's
           # bibliography lives inside footnote 3) — the native aside
           # renders them, so the end-of-document entry must too.
