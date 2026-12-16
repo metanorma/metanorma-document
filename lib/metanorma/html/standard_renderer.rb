@@ -374,7 +374,33 @@ module Metanorma
       end
 
       def render_clause_section(section, level: 1, **)
+        previous = @inline_clause
+        @inline_clause = inline_clause_paragraph(section)
         render_section(section, level: level, with_subsections: true)
+      ensure
+        @inline_clause = previous
+      end
+
+      def inline_clause_paragraph(section)
+        return unless safe_attr(section, :inline_header)
+        return if safe_attr(section, :title) || !safe_attr(section, :fmt_title)
+
+        first = collect_ordered_children(section).find do |node|
+          !node.is_a?(String) &&
+            !node.equal?(safe_attr(section, :fmt_title)) &&
+            !node.is_a?(Metanorma::Document::Components::Inline::FmtXrefLabelElement)
+        end
+        return unless first.is_a?(Metanorma::Document::Components::Paragraphs::ParagraphBlock)
+
+        { section: section, paragraph: first }
+      end
+
+      def render_paragraph(paragraph, **opts)
+        if @inline_clause && paragraph.equal?(@inline_clause[:paragraph])
+          opts = opts.merge(label: @inline_clause[:label],
+                            label_class: "inline-header")
+        end
+        super
       end
 
       def render_annex_section(section, level: 1, **)
@@ -1583,6 +1609,11 @@ module Metanorma
         title_text = extract_plain_text(title_element)
         @current_section_id = section_id
         @current_section_number = title_text
+
+        if @inline_clause && section.equal?(@inline_clause[:section])
+          @inline_clause[:label] = "<b>#{title_content}</b>"
+          return nil
+        end
 
         if safe_attr(section, :inline_header) && !safe_attr(section, :title)
           return render_liquid("_inline_span.html.liquid", {
