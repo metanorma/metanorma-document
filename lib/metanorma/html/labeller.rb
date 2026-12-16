@@ -156,10 +156,15 @@ module Metanorma
       #   figure inside a table, note, example or requirement: isodoc
       #   numbers it, except where the flavor skips it with
       #   labelled_ancestor (plateau)
+      # @param units_notes [Boolean] whether the flavor numbers a note of
+      #   type units
+
       def initialize(profile_path, root:, labels: {},
                      numbered_preface_introduction: false,
-                     sourcecode_figures: true, figures_in_blocks: true)
+                     sourcecode_figures: true, figures_in_blocks: true,
+                     units_notes: true)
         @figures_in_blocks = figures_in_blocks
+        @units_notes = units_notes
         @numbered_preface_introduction = numbered_preface_introduction
         @sourcecode_figures = sourcecode_figures
         @anchor_ids = {}
@@ -536,10 +541,10 @@ module Metanorma
         [:other, "other"]
       end
 
-      # isodoc numbers no units note (iso xref.rb), so it takes no
-      # number from the notes that follow it.
+      # A units note the flavor leaves unnumbered takes no number from the
+      # notes that follow it.
       def unnumbered_block?(element, type)
-        attribute_value(element, :type_attr) == "units" ||
+        (!@units_notes && attribute_value(element, :type_attr) == "units") ||
           unnumbered_nested_figure?(type)
       end
 
