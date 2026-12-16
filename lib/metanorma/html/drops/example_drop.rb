@@ -12,17 +12,23 @@ module Metanorma
           label = renderer.fmt_name_text(example) ||
             renderer.extract_block_label(example, "EXAMPLE")
 
-          content_html = renderer.render_full_block_children(
-            example,
-            first_paragraph_label: renderer.escape_html(label),
-            first_paragraph_label_class: LABEL_CLASS,
-          ) || ""
+          collapsible = renderer.collapsible_examples?
+          content_html = if collapsible
+                           renderer.render_full_block_children(example) || ""
+                         else
+                           renderer.render_full_block_children(
+                             example,
+                             first_paragraph_label: renderer.escape_html(label),
+                             first_paragraph_label_class: LABEL_CLASS,
+                           ) || ""
+                         end
 
           new(
             id: id,
             label_html: renderer.escape_html(label),
             content_html: content_html,
             css_class: "example",
+            collapsible: collapsible,
           )
         end
       end
