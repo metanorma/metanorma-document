@@ -76,4 +76,53 @@ RSpec.describe "Content loss reproductions" do
     expect(doc.css("span.fn-popup").text.scan(Regexp.union(order))).to eq(order)
     expect(doc.css("div.footnote").text.scan(Regexp.union(order))).to eq(order)
   end
+
+  def code_pre(body)
+    page("<sourcecode id=\"sc\"><body>#{body}</body></sourcecode>").at_css("pre")
+  end
+
+  it "R4 prints a footnote inside source code as a marker, not as code" do
+    doc = page("<sourcecode id=\"sc1\"><body>schema<fn reference=\"1\" id=\"fnS\">" \
+               "<p>FOOTTEXT</p></fn> end</body></sourcecode>")
+    pre = doc.at_css("pre").text
+
+    expect(pre).to include("schema")
+    expect(pre).to include("end")
+    expect(pre).not_to include("FOOTTEXT")
+    expect(doc.css("div.footnote").text).to include("FOOTTEXT")
+  end
+
+  it "R4 keeps the code line going after a footnote marker" do
+    pre = code_pre("&lt;schema&gt;<fn reference=\"1\" id=\"fnsc\"><p>F</p></fn> tail")
+
+    expect(pre.text).not_to include("\n tail")
+  end
+
+  it "R4 keeps an XML comment in a listing that also holds a footnote" do
+    pre = code_pre("&lt;a&gt; <!-- CMT --><fn reference=\"1\" id=\"fnsc\"><p>F</p></fn> end")
+
+    expect(pre.text).to include("<!-- CMT -->")
+  end
+
+  it "R4 keeps an xref's text in a listing, inside its link" do
+    pre = code_pre("&lt;a&gt; <xref target=\"sc\">XREFTEXT</xref> end")
+
+    expect(pre.at_css("a.xref").text).to eq("XREFTEXT")
+  end
+
+  it "R4 prints a labelled footnote in a listing as a marker, not as code" do
+    pre = code_pre("&lt;schema/&gt; <fn reference=\"1\" id=\"f1\"><p id=\"fp\">FOOTTEXT</p>" \
+                   "<fmt-fn-label>1</fmt-fn-label></fn> end")
+
+    expect(pre.text).to include("schema")
+    expect(pre.text).to include("end")
+    expect(pre.text).not_to include("FOOTTEXT")
+  end
+
+  it "R4 keeps the code of a CDATA section next to a footnote" do
+    pre = code_pre("<![CDATA[if (a < b) {}]]><fn reference=\"7\" id=\"fncd\"><p>F</p></fn> tail")
+
+    expect(pre.text).to include("if (a < b) {}")
+    expect(pre.text).to include("tail")
+  end
 end
