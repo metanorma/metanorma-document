@@ -29,8 +29,8 @@ module Metanorma
           attribute :fmt_fn_label, "Metanorma::Document::Components::Inline::FmtFnLabelElement"
 
           # The order a footnote's blocks were written in, for the footnote
-          # list. element_order stays empty: text extractors walk it, and a
-          # footnote's body must not read as part of the heading holding it.
+          # popup and the footnote list. to_xml writes the blocks back in
+          # the same order.
           def block_order
             @element_order
           end

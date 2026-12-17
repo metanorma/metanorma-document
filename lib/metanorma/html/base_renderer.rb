@@ -770,8 +770,6 @@ module Metanorma
       # Grouped here so adding a new transparent wrapper is one entry,
       # not another register_inline_render line. Classes with a more
       # specific handler register themselves above.
-      FN_BLOCK_ATTRS = %i[ul ol table].freeze
-
       TRANSPARENT_INLINE_WRAPPERS = [
         Metanorma::Document::Components::Inline::FmtNameElement,
         Metanorma::Document::Components::Inline::FmtTitleElement,
@@ -1204,35 +1202,14 @@ level = 1)
         @rendering_coverpage = previous
       end
 
-      # A footnote holding a formula is written in document order, so the
-      # "where" sentences stay around it; otherwise paragraphs come first.
+      # Every block of a footnote (paragraphs, formulas, lists, tables:
+      # OIML R 7's bibliography lives inside footnote 3), in the order it
+      # was written, the same sequence the inline popup prints.
       def footnote_blocks_html(entry)
-        if Array(safe_attr(entry.source_fn, :formula)).any? &&
-            entry.source_fn.block_order
-          return footnote_blocks_in_order(entry.source_fn)
-        end
-
-        html = Array(entry.content).filter_map { |p| render_paragraph(p) }.join
-        # Footnotes may carry list/table block children (OIML R 7's
-        # bibliography lives inside footnote 3) - the native aside
-        # renders them, so the end-of-document entry must too.
-        FN_BLOCK_ATTRS.each do |attr|
-          next unless entry.source_fn.respond_to?(attr)
-
-          Array(entry.source_fn.public_send(attr)).each do |block|
-            html << (render(block) || "")
-          end
-        end
-        html
-      end
-
-      def footnote_blocks_in_order(footnote)
-        queues = %i[p formula ul ol table].to_h do |name|
-          [name.to_s, Array(footnote.public_send(name)).dup]
-        end
-        Array(footnote.block_order).filter_map do |element|
-          block = queues[element.name]&.shift
-          render(block) if block
+        return Array(entry.content).filter_map { |p| render_paragraph(p) }.join +
+               %i[ul ol table].flat_map { |a| Array(entry.source_fn.public_send(a)) }.map { |b| render(b) || "" }.join
+        @inline_renderer.fn_block_sequence(entry.source_fn).map do |name, block|
+          (name == "p" ? render_paragraph(block) : render(block)) || ""
         end.join
       end
 
