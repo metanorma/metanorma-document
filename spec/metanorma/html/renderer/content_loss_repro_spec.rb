@@ -76,4 +76,18 @@ RSpec.describe "Content loss reproductions" do
     expect(doc.css("span.fn-popup").text.scan(Regexp.union(order))).to eq(order)
     expect(doc.css("div.footnote").text.scan(Regexp.union(order))).to eq(order)
   end
+
+  it "R5 keeps math as math in an example's name" do
+    math = "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mi>&#x3B8;</mi></math>"
+    example = "<example id=\"ex5\"><fmt-name>Line in " \
+              "<stem id=\"s5\" type=\"MathML\">#{math}<asciimath>theta</asciimath></stem>" \
+              "<fmt-stem type=\"MathML\"><semx element=\"stem\" source=\"s5\">#{math}" \
+              "</semx></fmt-stem></fmt-name><p>EXBODY</p></example>"
+
+    label = page(example).css("#ex5 .example-label").first
+
+    expect(label.text).to include("Line in")
+    expect(label.text).to include("θ")
+    expect(label.text).not_to include("theta")
+  end
 end
