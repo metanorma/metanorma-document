@@ -56,6 +56,21 @@ RSpec.describe "bookmark anchors and hyperlinked listings" do
     end
   end
 
+  it "renders a whole document whose listing holds a bare xref" do
+    fixture = File.expand_path(
+      "../../../fixtures/iso/is/document-en.presentation.xml", __dir__
+    )
+    listing = '<sourcecode id="sc1"><body>FIRST</body></sourcecode>' \
+              '<sourcecode id="sc2"><body>CODEX <xref target="sc1">REF</xref></body></sourcecode>'
+    xml = File.read(fixture).sub(%r{(<clause id="[^"]*"[^>]*>)}) { "#{$1}#{listing}" }
+
+    html = Metanorma::Html::Generator.generate(
+      Metanorma::Iso::Document::Root.from_xml(xml),
+    )
+
+    expect(html).to include("CODEX")
+  end
+
   it "keeps a plain listing's text escaped as before" do
     model = Metanorma::Document::Components::AncillaryBlocks::SourcecodeBlock
       .from_xml(<<~XML)
