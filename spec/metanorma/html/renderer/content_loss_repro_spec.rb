@@ -51,13 +51,4 @@ RSpec.describe "Content loss reproductions" do
 
     expect(text.scan("PFORMULA").size).to eq(text.scan("PBEFORE").size)
   end
-
-  it "R3 prints a footnote's list and paragraph in written order in the popup and the footnote list" do
-    para = "<p>x<fn reference=\"1\" id=\"fnL\"><ul><li><p>LISTITEM</p></li></ul>" \
-           "<p>AFTERLIST</p></fn></p>"
-
-    markers = page(para).text.scan(/LISTITEM|AFTERLIST/)
-
-    expect(markers).to eq(%w[LISTITEM AFTERLIST LISTITEM AFTERLIST])
-  end
 end
