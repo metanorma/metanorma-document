@@ -8,9 +8,11 @@ require "metanorma/html/standard_renderer"
 # Text that sat in the presentation XML but never reached the page,
 # because the model had no place for its element.
 RSpec.describe "HTML renderer text that used to be dropped" do
-  FIXTURE = File.expand_path(
-    "../../../fixtures/iso/is/document-en.presentation.xml", __dir__
-  )
+  let(:fixture) do
+    File.expand_path(
+      "../../../fixtures/iso/is/document-en.presentation.xml", __dir__
+    )
+  end
 
   def page(xml)
     Nokogiri::HTML(Metanorma::Html::Generator.generate(
@@ -19,7 +21,7 @@ RSpec.describe "HTML renderer text that used to be dropped" do
   end
 
   def with_clause_content(content)
-    File.read(FIXTURE).sub(%r{(<clause id="[^"]*"[^>]*>)}, "\\1#{content}")
+    File.read(fixture).sub(%r{(<clause id="[^"]*"[^>]*>)}, "\\1#{content}")
   end
 
   it "keeps a caption set as fmt-name inside a table header paragraph" do
@@ -38,7 +40,7 @@ RSpec.describe "HTML renderer text that used to be dropped" do
             '<em><string language="en">Rice determination</string></em>' \
             "</formattedref>" \
             '<docidentifier type="ordinal">[9]</docidentifier></bibitem>'
-    xml = File.read(FIXTURE)
+    xml = File.read(fixture)
       .sub(%r{(<bibliography>.*?)(<bibitem)}m, "\\1#{entry}\\2")
 
     expect(page(xml).text).to include("大米测定", "Rice determination")
@@ -51,7 +53,7 @@ RSpec.describe "HTML renderer text that used to be dropped" do
     content = "<p>Change the following reference:</p>" \
               "<quote><p>IEEE Std 802.21, amended.</p></quote>" \
               "<p>Insert the following:</p>"
-    xml = File.read(FIXTURE)
+    xml = File.read(fixture)
       .sub(%r{(<references[^>]*normative="true"[^>]*>.*?)(</references>)}m,
            "\\1#{content}\\2")
 
@@ -63,7 +65,7 @@ RSpec.describe "HTML renderer text that used to be dropped" do
 
   # ISO/IEC Directives name their annexes SA, SB and so on.
   it "keeps the letters an annex declares for itself" do
-    xml = File.read(FIXTURE).sub(/(<annex\b[^>]*?) autonum="A"/, '\\1 autonum="SH"')
+    xml = File.read(fixture).sub(/(<annex\b[^>]*?) autonum="A"/, '\\1 autonum="SH"')
 
     expect(page(xml).css("h1").map(&:text).grep(/Annex/).first)
       .to include("Annex SH")
@@ -72,11 +74,11 @@ RSpec.describe "HTML renderer text that used to be dropped" do
   it "keeps the number an appendix declares for itself" do
     appendix = '<appendix id="app-a" autonum="7"><title>Criteria</title>' \
                "<p>text</p></appendix>"
-    xml = File.read(FIXTURE).sub(%r{(<annex id="AnnexA".*?)(</annex>)}m,
+    xml = File.read(fixture).sub(%r{(<annex id="AnnexA".*?)(</annex>)}m,
                                  "\\1#{appendix}\\2")
     model = Metanorma::Iso::Document::Root.from_xml(xml)
     labeller = Metanorma::Html::Labeller.new(
-      Metanorma::Html::LabelProfile.path_for("iso"), labels: {}, root: model,
+      Metanorma::Html::LabelProfile.path_for("iso"), labels: {}, root: model
     )
     declared = model.annex.flat_map { |a| Array(a.appendix) }.first
 
@@ -87,11 +89,11 @@ RSpec.describe "HTML renderer text that used to be dropped" do
   it "does not repeat the annex letter in an annex subclause" do
     clause = '<clause id="sub-a" autonum="A.1"><title>Sampling</title>' \
              "<p>text</p></clause>"
-    xml = File.read(FIXTURE).sub(%r{(<annex id="AnnexA".*?)(</annex>)}m,
+    xml = File.read(fixture).sub(%r{(<annex id="AnnexA".*?)(</annex>)}m,
                                  "\\1#{clause}\\2")
     model = Metanorma::Iso::Document::Root.from_xml(xml)
     labeller = Metanorma::Html::Labeller.new(
-      Metanorma::Html::LabelProfile.path_for("iso"), labels: {}, root: model,
+      Metanorma::Html::LabelProfile.path_for("iso"), labels: {}, root: model
     )
 
     expect(labeller.label_for_id("sub-a").value).not_to include("A.A")
@@ -154,7 +156,7 @@ RSpec.describe "HTML renderer text that used to be dropped" do
     example = "<termexample id=\"tex-1\"><p>The period is</p>" \
               "<formula id=\"tex-f\"><stem type=\"MathML\">#{math}</stem></formula>" \
               "<p>where it applies.</p></termexample>"
-    xml = File.read(FIXTURE).sub(%r{(<term [^>]*>.*?)(</term>)}m,
+    xml = File.read(fixture).sub(%r{(<term [^>]*>.*?)(</term>)}m,
                                  "\\1#{example}\\2")
 
     shown = page(xml).at_css("#tex-1").text.gsub(/\s+/, " ")
@@ -187,7 +189,7 @@ RSpec.describe "HTML renderer text that used to be dropped" do
   end
 
   it "takes the display title in the document's own language" do
-    xml = File.read(FIXTURE)
+    xml = File.read(fixture)
       .sub(%r{<language current="true">en</language>},
            '<language current="true">fr</language>')
     model = Metanorma::Iso::Document::Root.from_xml(xml)
