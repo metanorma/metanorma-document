@@ -1204,23 +1204,42 @@ level = 1)
         @rendering_coverpage = previous
       end
 
+      # A footnote holding a formula is written in document order, so the
+      # "where" sentences stay around it; otherwise paragraphs come first.
+      def footnote_blocks_html(entry)
+        if Array(safe_attr(entry.source_fn, :formula)).any?
+          return footnote_blocks_in_order(entry.source_fn)
+        end
+
+        html = Array(entry.content).filter_map { |p| render_paragraph(p) }.join
+        # Footnotes may carry list/table block children (OIML R 7's
+        # bibliography lives inside footnote 3) - the native aside
+        # renders them, so the end-of-document entry must too.
+        FN_BLOCK_ATTRS.each do |attr|
+          next unless entry.source_fn.respond_to?(attr)
+
+          Array(entry.source_fn.public_send(attr)).each do |block|
+            html << (render(block) || "")
+          end
+        end
+        html
+      end
+
+      def footnote_blocks_in_order(footnote)
+        queues = %i[p formula ul ol table].to_h do |name|
+          [name.to_s, Array(footnote.public_send(name)).dup]
+        end
+        Array(footnote.block_order).filter_map do |element|
+          block = queues[element.name]&.shift
+          render(block) if block
+        end.join
+      end
+
       def render_footnotes_section
         return nil if @footnote_collector.empty?
 
         drops = @footnote_collector.to_a.map do |entry|
-          content_html = Array(entry.content).filter_map do |p|
-            render_paragraph(p)
-          end.join
-          # Footnotes may carry list/table block children (OIML R 7's
-          # bibliography lives inside footnote 3) — the native aside
-          # renders them, so the end-of-document entry must too.
-          FN_BLOCK_ATTRS.each do |attr|
-            next unless entry.source_fn.respond_to?(attr)
-
-            Array(entry.source_fn.public_send(attr)).each do |block|
-              content_html << (render(block) || "")
-            end
-          end
+          content_html = footnote_blocks_html(entry)
           content_html << @inline_renderer.fn_source_parts(entry.source_fn).join
           Drops::FootnoteDrop.new(entry, content_html)
         end
