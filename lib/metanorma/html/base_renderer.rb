@@ -770,8 +770,6 @@ module Metanorma
       # Grouped here so adding a new transparent wrapper is one entry,
       # not another register_inline_render line. Classes with a more
       # specific handler register themselves above.
-      FN_BLOCK_ATTRS = %i[ul ol table].freeze
-
       TRANSPARENT_INLINE_WRAPPERS = [
         Metanorma::Document::Components::Inline::FmtNameElement,
         Metanorma::Document::Components::Inline::FmtTitleElement,
@@ -1204,36 +1202,11 @@ level = 1)
         @rendering_coverpage = previous
       end
 
-      # A footnote holding a formula is written in document order, so the
-      # "where" sentences stay around it; otherwise paragraphs come first.
+      # Every block of a footnote, in the order it was written, as the
+      # inline popup shows it (OIML R 7's bibliography is a list inside
+      # footnote 3; formulas keep their "where" sentences around them).
       def footnote_blocks_html(entry)
-        if Array(safe_attr(entry.source_fn, :formula)).any? &&
-            entry.source_fn.block_order
-          return footnote_blocks_in_order(entry.source_fn)
-        end
-
-        html = Array(entry.content).filter_map { |p| render_paragraph(p) }.join
-        # Footnotes may carry list/table block children (OIML R 7's
-        # bibliography lives inside footnote 3) - the native aside
-        # renders them, so the end-of-document entry must too.
-        FN_BLOCK_ATTRS.each do |attr|
-          next unless entry.source_fn.respond_to?(attr)
-
-          Array(entry.source_fn.public_send(attr)).each do |block|
-            html << (render(block) || "")
-          end
-        end
-        html
-      end
-
-      def footnote_blocks_in_order(footnote)
-        queues = %i[p formula ul ol table].to_h do |name|
-          [name.to_s, Array(footnote.public_send(name)).dup]
-        end
-        Array(footnote.block_order).filter_map do |element|
-          block = queues[element.name]&.shift
-          render(block) if block
-        end.join
+        entry.source_fn.blocks.map { |_name, block| render(block) || "" }.join
       end
 
       def render_footnotes_section

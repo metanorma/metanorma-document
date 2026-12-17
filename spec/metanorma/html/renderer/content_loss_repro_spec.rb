@@ -51,4 +51,29 @@ RSpec.describe "Content loss reproductions" do
 
     expect(text.scan("PFORMULA").size).to eq(text.scan("PBEFORE").size)
   end
+
+  it "R3 prints a footnote's list and paragraph in written order in the popup and the footnote list" do
+    fn = "<p>para<fn reference=\"1\" id=\"fnL\"><ul><li><p>LISTITEM</p></li></ul>" \
+         "<p>AFTERLIST</p></fn></p>"
+    doc = page(fn)
+
+    expect(doc.text.scan(/LISTITEM|AFTERLIST/))
+      .to eq(%w[LISTITEM AFTERLIST LISTITEM AFTERLIST])
+    expect(doc.css("div.footnote").text).to match(/LISTITEM.*AFTERLIST/m)
+  end
+
+  it "R3 prints every block type inside a footnote, in written order" do
+    fn = "<p>para<fn reference=\"1\" id=\"fnX\"><p>XXBEFORE</p>" \
+         "<note id=\"xn\"><p>XXNOTE</p></note>" \
+         "<dl id=\"xd\"><dt>XXDLT</dt><dd><p>XXDL</p></dd></dl>" \
+         "<sourcecode id=\"xs\"><body>XXCODE</body></sourcecode>" \
+         "<example id=\"xe\"><p>XXEX</p></example>" \
+         "<quote id=\"xq\"><p>XXQUOTE</p></quote>" \
+         "<p>XXAFTER</p></fn></p>"
+    order = %w[XXBEFORE XXNOTE XXDLT XXDL XXCODE XXEX XXQUOTE XXAFTER]
+    doc = page(fn)
+
+    expect(doc.css("span.fn-popup").text.scan(Regexp.union(order))).to eq(order)
+    expect(doc.css("div.footnote").text.scan(Regexp.union(order))).to eq(order)
+  end
 end

@@ -698,7 +698,7 @@ module Metanorma
         # The rendered body of a footnote: every block, in the order it was
         # written (bibliography notes carry lists, others carry formulas).
         def fn_content_html(fn)
-          popup_parts = fn_block_sequence(fn).map do |name, block|
+          popup_parts = fn.blocks.map do |name, block|
             if name == "p"
               render_mixed_inline(block) || ""
             else
@@ -707,26 +707,6 @@ module Metanorma
           end
           popup_parts.concat(fn_source_parts(fn))
           popup_parts.join
-        end
-
-        FN_BLOCK_NAMES = %w[p formula ul ol table].freeze
-
-        # A footnote's blocks as [name, block] pairs, in the order they were
-        # written. A footnote built without a recorded order lists
-        # paragraphs first, then the other block types.
-        def fn_block_sequence(fn)
-          queues = FN_BLOCK_NAMES.to_h do |name|
-            [name, Array(safe_attr(fn, name.to_sym)).dup]
-          end
-          order = fn.respond_to?(:block_order) ? Array(fn.block_order) : []
-          names = order.map(&:name).select { |name| queues.key?(name) }
-          if names.empty?
-            names = FN_BLOCK_NAMES.flat_map { |name| [name] * queues[name].size }
-          end
-          names.filter_map do |name|
-            block = queues[name].shift
-            [name, block] if block
-          end
         end
 
         # A footnote's source attribution. A span, since the same body is
