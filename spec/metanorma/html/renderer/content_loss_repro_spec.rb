@@ -90,4 +90,14 @@ RSpec.describe "Content loss reproductions" do
     expect(label.text).to include("θ")
     expect(label.text).not_to include("theta")
   end
+
+  it "R5 still prints a plain example name as an escaped label" do
+    example = "<example id=\"ex5b\"><fmt-name>EXAMPLE 1 &amp; 2</fmt-name>" \
+              "<p>EXBODY</p></example>"
+
+    label = page(example).css("#ex5b .example-label").first
+
+    expect(label.text).to eq("EXAMPLE 1 & 2")
+    expect(page(example).text).to include("EXBODY")
+  end
 end
