@@ -65,11 +65,9 @@ module Metanorma
           # MN renders body examples as "<span class='example-label'>
           # EXAMPLE N</span>" — "Example" plus the autonum, even when
 
-          # SourcecodeBlock stores its text in body.content (the bare
-          # `content` attribute is nil for parsed documents). The body's
-          # content is markup-encoded by the model's roundtrip contract;
-          # decoded_content (metanorma-document >= 0.3.1) unwraps it —
-          # with a local decode as the fallback for older releases.
+          # SourcecodeBlock stores its listing in a typed <body> (the bare
+          # `content` attribute is nil for parsed documents);
+          # SourcecodeBody#decoded_content gives its plain text.
           def transform_preformat(source_code)
             text = preformat_text(source_code)
             return nil if text.nil? || text.empty?
@@ -161,23 +159,16 @@ module Metanorma
           def preformat_text(source_code)
             return unless source_code.is_a?(sourcecode_block_class)
 
-            body = source_code.body
-            return decoded_sourcecode_text(source_code) unless body
-
-            content = body.content if body.is_a?(Lutaml::Model::Serializable)
-            return CGI.unescapeHTML(Array(content).join) if content && !content.to_s.empty?
+            text = source_code.body&.decoded_content
+            return text unless text.nil? || text.empty?
 
             decoded_sourcecode_text(source_code)
           end
 
-          # SourcecodeBlock keeps its literal on the plain +content+
-          # attribute (map_content); decoded_content unwraps the markup
-          # encoding on metanorma-document >= 0.3.1, with a local decode
-          # as the fallback for older releases.
+          # A SourcecodeBlock without a <body> keeps its literal on the
+          # plain +content+ attribute (map_content).
           def decoded_sourcecode_text(source_code)
-            # SourcecodeBlock#body carries the markup-encoded code text;
-            # the markup entities decode locally (CGI.unescapeHTML).
-            raw = source_code.body || source_code.content
+            raw = source_code.content
             return nil if raw.nil?
 
             text = CGI.unescapeHTML(Array(raw).join)
