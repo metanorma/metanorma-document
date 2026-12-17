@@ -53,9 +53,10 @@ css_class: nil, annotations_html: nil)
 
         # Real element tags in the body's raw (markup-encoded) content:
         # hyperlinked listings carry semx/xref/bookmark elements among
-        # the code. Code angle brackets are entities in this form, so a
-        # literal tag here is always a document element.
-        EMBEDDED_INLINE_TAG = %r{<(semx|bookmark|xref|fmt-xref)\b}
+        # the code, and a listing may carry a footnote. Code angle
+        # brackets are entities in this form, so a literal tag here is
+        # always a document element.
+        EMBEDDED_INLINE_TAG = %r{<(semx|bookmark|xref|fmt-xref|fn)\b}
 
         # Callout annotations render as a Key definition list under the
         # code, like the native isodoc figdl block. Callouts are numbered

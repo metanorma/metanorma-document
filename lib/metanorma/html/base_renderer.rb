@@ -925,7 +925,7 @@ module Metanorma
       def render_link(link) = @inline_renderer.render_link(link)
       def render_xref(xref) = @inline_renderer.render_xref(xref)
       def render_eref(eref) = @inline_renderer.render_eref(eref)
-      def render_fn(fn) = @inline_renderer.render_fn(fn)
+      def render_fn(fn, **) = @inline_renderer.render_fn(fn, **)
       def render_concept(concept) = @inline_renderer.render_concept(concept)
       def render_fmt_stem(fmt_stem) = @inline_renderer.render_fmt_stem(fmt_stem)
       def render_mixed_content_in_order(node, **) = @inline_renderer.render_mixed_content_in_order(node, **)

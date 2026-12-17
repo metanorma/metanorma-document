@@ -51,4 +51,21 @@ RSpec.describe "Content loss reproductions" do
 
     expect(text.scan("PFORMULA").size).to eq(text.scan("PBEFORE").size)
   end
+
+  it "R4 prints a footnote inside source code as a footnote, not as code" do
+    code = "<sourcecode id=\"sc\" lang=\"xml\"><body>&lt;schema&gt;" \
+           "<fn reference=\"1\" id=\"fnsc\"><p>FOOTTEXT</p></fn></body></sourcecode>"
+
+    pre = page(code).at_css("pre").text
+
+    expect(pre).to include("schema")
+    expect(pre).not_to include("FOOTTEXT")
+  end
+
+  it "R4 lists the source code footnote's text with the footnotes" do
+    code = "<sourcecode id=\"sc\" lang=\"xml\"><body>&lt;schema&gt;" \
+           "<fn reference=\"1\" id=\"fnsc\"><p>FOOTTEXT</p></fn></body></sourcecode>"
+
+    expect(page(code).text).to include("FOOTTEXT")
+  end
 end

@@ -622,6 +622,12 @@ module Metanorma
           case el.name
           when "callout"
             escape_html("<#{el.text}>")
+          when "fn"
+            # A footnote in the listing is a footnote: a marker in the
+            # code, its text in the footnote list (not inside the <pre>).
+            fn = Metanorma::Document::Components::Inline::FnElement
+              .from_xml(el.to_xml)
+            coordinator.render_fn(fn, popup: false).to_s
           when "bookmark"
             id = el["anchor"] || el["id"]
             %(<a id="#{escape_html(id.to_s)}"></a>)
