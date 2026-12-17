@@ -32,6 +32,28 @@ module Metanorma
           # A comment node of the listing, as each_body_node yields it.
           Comment = Struct.new(:text)
 
+          # lutaml-model (0.12.14) keeps a CDATA section of the body in
+          # element_order but leaves its text out of the `text` runs. On
+          # to_xml the runs are matched to element_order's text and CDATA
+          # entries by position, so the CDATA text was written as "" (or
+          # shifted). This puts the CDATA text into the runs, in order,
+          # the first time they are read, so the listing text survives;
+          # to_xml writes it as escaped text, not as a CDATA section.
+          module CdataRuns
+            def text
+              runs = super
+              return runs if @cdata_runs_merged || element_order.nil?
+
+              @cdata_runs_merged = true
+              return runs unless element_order.any?(&:cdata?)
+
+              self.text = element_order
+                .select { |el| el.text? || el.cdata? }
+                .map { |el| el.text_content.to_s }
+            end
+          end
+          prepend CdataRuns
+
           # The listing as plain text, built from the text runs. Callouts
           # show as their literal `<1>` marker, as the legacy isodoc output
           # does. A footnote is not listing text and is left out. Any other
@@ -102,7 +124,7 @@ module Metanorma
             attr_for = body_element_attributes
             taken = ::Hash.new(0)
             element_order.each do |el|
-              if el.text?
+              if el.text? || el.cdata?
                 text = el.text_content
                 yield text unless text.nil? || text.empty?
               elsif el.comment?

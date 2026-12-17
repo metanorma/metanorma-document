@@ -123,6 +123,57 @@ RSpec.describe Metanorma::Document::Components::AncillaryBlocks::SourcecodeBody 
     end
   end
 
+  describe "CDATA sections" do
+    def block(body_xml)
+      Metanorma::Document::Components::AncillaryBlocks::SourcecodeBlock
+        .from_xml("<sourcecode><body>#{body_xml}</body></sourcecode>")
+    end
+
+    it "keeps a listing that is only a CDATA section" do
+      expect(block("<![CDATA[<raw>&]]>").body.decoded_content).to eq("<raw>&")
+    end
+
+    it "keeps a CDATA section between text runs, in order" do
+      expect(block("a <![CDATA[<raw>&]]> b").body.decoded_content)
+        .to eq("a <raw>& b")
+    end
+
+    it "writes the CDATA text back on to_xml" do
+      reparsed = Metanorma::Document::Components::AncillaryBlocks::SourcecodeBlock
+        .from_xml(block("<![CDATA[<raw>&]]>").to_xml)
+
+      expect(reparsed.body.decoded_content).to eq("<raw>&")
+    end
+
+    it "writes CDATA text back next to a callout" do
+      xml = block('<![CDATA[<raw>&]]> <callout target="c">1</callout>').to_xml
+
+      expect(xml).to include("&lt;raw&gt;&amp; <callout")
+    end
+
+    it "keeps a CDATA section inside a text run" do
+      expect(block("x<![CDATA[<y>]]>z").body.decoded_content).to eq("x<y>z")
+    end
+
+    it "yields the CDATA text before a footnote in the listing" do
+      nodes = block('<![CDATA[if (a < b) {}]]><fn reference="7"><p>F</p></fn> tail')
+        .body.each_body_node.to_a
+
+      expect(nodes.first).to eq("if (a < b) {}")
+      expect(nodes.last).to eq(" tail")
+    end
+  end
+
+  describe "stem in a listing" do
+    it "writes the stem's math text back on to_xml" do
+      xml = Metanorma::Document::Components::AncillaryBlocks::SourcecodeBlock
+        .from_xml('<sourcecode id="s"><body>a <stem type="AsciiMath">x+1</stem> b</body></sourcecode>')
+        .to_xml
+
+      expect(xml).to include('<body>a <stem type="AsciiMath">x+1</stem> b</body>')
+    end
+  end
+
   describe "roundtrip" do
     it "round-trips the markup-encoded form without double-escaping" do
       block = Metanorma::Document::Components::AncillaryBlocks::SourcecodeBlock

@@ -91,4 +91,24 @@ RSpec.describe "Content loss reproductions" do
 
     expect(pre.at_css("a.xref").text).to eq("XREFTEXT")
   end
+
+  it "keeps the text of a CDATA section in a listing" do
+    pre = code_pre("<![CDATA[<raw>CDATA&]]>")
+
+    expect(pre.text).to include("<raw>CDATA&")
+  end
+
+  it "prints a listing written as one CDATA section, without the CDATA markers" do
+    pre = code_pre("<![CDATA[if (a < b && c) {}]]>")
+
+    expect(pre.text).to include("if (a < b && c) {}")
+    expect(pre.text).not_to include("CDATA")
+  end
+
+  it "keeps the code of a CDATA section next to a footnote" do
+    pre = code_pre("<![CDATA[if (a < b) {}]]><fn reference=\"7\" id=\"fncd\"><p>F</p></fn> tail")
+
+    expect(pre.text).to include("if (a < b) {}")
+    expect(pre.text).to include("tail")
+  end
 end
