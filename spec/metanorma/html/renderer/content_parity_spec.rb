@@ -123,9 +123,8 @@ RSpec.describe "HTML renderer content parity" do
 
   describe "sourcecode callouts" do
     it "renders a callout element as the literal <n> marker" do
-      body = Metanorma::Document::Components::AncillaryBlocks::SourcecodeBlock
-        .from_xml('<sourcecode><body>a <callout target="x">1</callout> b &lt;c&gt;</body></sourcecode>')
-        .body
+      body = Metanorma::Document::Components::AncillaryBlocks::SourcecodeBody
+        .new(content: 'a <callout target="x">1</callout> b &lt;c&gt;')
       expect(body.decoded_content).to eq("a <1> b <c>")
     end
 
