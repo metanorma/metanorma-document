@@ -32,6 +32,7 @@ module Metanorma
     autoload :PlainText, "metanorma/document/plain_text"
     autoload :Relaton, "metanorma/document/relaton"
     autoload :Root, "metanorma/document/root"
+    autoload :Site, "metanorma/document/site"
     # Shared NISO STS transformer engine (metanorma-document#165):
     # trunk + publisher profiles; the ISO/OIML flavors register
     # profiles and delegate here.
