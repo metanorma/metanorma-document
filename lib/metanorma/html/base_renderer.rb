@@ -1207,7 +1207,8 @@ level = 1)
       # A footnote holding a formula is written in document order, so the
       # "where" sentences stay around it; otherwise paragraphs come first.
       def footnote_blocks_html(entry)
-        if Array(safe_attr(entry.source_fn, :formula)).any?
+        if Array(safe_attr(entry.source_fn, :formula)).any? &&
+            entry.source_fn.block_order
           return footnote_blocks_in_order(entry.source_fn)
         end
 
