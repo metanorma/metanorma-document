@@ -74,6 +74,24 @@ RSpec.describe Metanorma::Document::Components::AncillaryBlocks::SourcecodeBody 
     end
   end
 
+  describe "typed mixed content" do
+    let(:body_inner) do
+      '&lt;a&gt; <callout target="c">1</callout> <xref target="t">T</xref>'
+    end
+
+    it "reads the listing's elements into typed collections" do
+      body = parse_body
+
+      expect([body.callout.size, body.xref.first.target]).to eq([1, "t"])
+    end
+
+    it "yields the text runs and elements in order" do
+      kinds = parse_body.each_mixed_content.map { |c| c.class.name.split("::").last }
+
+      expect(kinds).to eq(%w[String Callout String XrefElement])
+    end
+  end
+
   describe "footnotes (R4)" do
     let(:body_inner) do
       '&lt;schema&gt;<fn reference="1" id="fnsc"><p>FOOTTEXT</p></fn> tail'
