@@ -5,19 +5,19 @@ gemspec
 # The consolidated metanorma gem carries the metanorma-standoc, isodoc,
 # metanorma-core and metanorma-utils bodies; the retired entries left the
 # bundle with the fold.
-gem "metanorma", "~> 3.0.1"
+gem "metanorma", "~> 3.5.54"
 gem "metanorma-cc"
 gem "metanorma-iec", github: "metanorma/metanorma-iec", branch: "main"
 # Released flavors whose post-migration versions are still publishing
 # resolve through their migrated chore branches for now.
 gem "metanorma-iso", "~> 3.5.58"
 gem "metanorma-itu", github: "metanorma/metanorma-itu", branch: "main"
-gem "metanorma-jis", github: "metanorma/metanorma-jis", branch: "chore/metanorma-3-0-floor"
-gem "metanorma-m3aawg", github: "metanorma/metanorma-m3aawg", branch: "chore/metanorma-3-0-floor"
+gem "metanorma-jis", github: "metanorma/metanorma-jis", branch: "main"
+gem "metanorma-m3aawg", github: "metanorma/metanorma-m3aawg", branch: "main"
 gem "metanorma-mirror", github: "metanorma/metanorma-mirror", branch: "main"
 gem "metanorma-ogc", github: "metanorma/metanorma-ogc", branch: "main"
 gem "metanorma-oiml", "~> 0.1.8"
-gem "metanorma-plateau", github: "metanorma/metanorma-plateau", branch: "chore/metanorma-3-0-floor"
+gem "metanorma-plateau", github: "metanorma/metanorma-plateau", branch: "main"
 gem "metanorma-taste", "~> 1.1.31"
 gem "nokogiri"
 gem "rake", "~> 13.0"
