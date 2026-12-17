@@ -30,4 +30,25 @@ RSpec.describe "Content loss reproductions" do
     expect(html).to include("body")
     expect(html).to include("SOURCELINE")
   end
+
+  def footnote_xml(mark, wrapper)
+    fn = "<fn reference=\"1\" id=\"fn#{mark}\"><p>#{mark}BEFORE</p>" \
+         "<formula id=\"f#{mark}\"><stem type=\"MathML\">" \
+         "<math xmlns=\"http://www.w3.org/1998/Math/MathML\">" \
+         "<mi>#{mark}FORMULA</mi></math></stem></formula>" \
+         "<p>#{mark}AFTER</p></fn>"
+    format(wrapper, fn)
+  end
+
+  it "R3 prints a formula inside a table footnote, in document order" do
+    table = footnote_xml("T", "<table><tbody><tr><td>cell%s</td></tr></tbody></table>")
+
+    expect(page(table).text).to match(/TBEFORE.*TFORMULA.*TAFTER/m)
+  end
+
+  it "R3 prints a formula in the inline footnote popup as well as the end list" do
+    text = page(footnote_xml("P", "<p>para%s</p>")).text
+
+    expect(text.scan("PFORMULA").size).to eq(text.scan("PBEFORE").size)
+  end
 end
