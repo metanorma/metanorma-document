@@ -468,25 +468,13 @@ module Metanorma
           render_semx_parts(element)
         end
 
-        def render_semx_element(obj)
-          if obj.is_a?(Metanorma::Document::Components::Paragraphs::ParagraphBlock)
-            coordinator.render_paragraph(obj) || ""
-          elsif obj.is_a?(Metanorma::Document::Components::Inline::FmtSourceElement)
-            source_span(obj)
-          elsif coordinator.block_element?(obj)
-            coordinator.render(obj) || ""
-          else
-            render_inline_element(obj) || ""
-          end
-        end
-
         def render_semx_parts(element)
           parts = []
           display_attrs = %i[text bookmark fmt_xref fmt_eref fmt_origin fmt_link fmt_concept span strong em sup
                              strike underline add del smallcap string_child p semx
                              asciimath math sub_child tt_child br_child tab_child
                              stem_child figure_child formula_child sourcecode_child
-                             fn_child refterm fmt_preferred fmt_source ol ul table example_child note_child]
+                             fn_child refterm fmt_preferred ol ul table example_child note_child]
           label_stripped = false
 
           walked = walk_ordered(element,
@@ -500,7 +488,13 @@ module Metanorma
               end
               parts << escape_html(text)
             when :element
-              parts << render_semx_element(obj)
+              parts << if obj.is_a?(Metanorma::Document::Components::Paragraphs::ParagraphBlock)
+                         coordinator.render_paragraph(obj) || ""
+                       elsif coordinator.block_element?(obj)
+                         coordinator.render(obj) || ""
+                       else
+                         render_inline_element(obj) || ""
+                       end
             end
           end
 
@@ -698,45 +692,26 @@ module Metanorma
         # The rendered body of a footnote: its paragraphs plus any block
         # children (bibliography notes carry lists).
         def fn_content_html(fn)
-          popup_parts = fn_block_sequence(fn).map do |name, block|
-            if name == "p"
-              render_mixed_inline(block) || ""
-            else
-              coordinator.render(block) || ""
+          popup_parts = Array(fn.p).map do |para|
+            render_mixed_inline(para) || ""
+          end
+          %i[ul ol table].each do |attr|
+            next unless fn.respond_to?(attr)
+
+            Array(fn.send(attr)).each do |block|
+              popup_parts << (coordinator.render(block) || "")
             end
           end
           popup_parts.concat(fn_source_parts(fn))
           popup_parts.join
         end
 
-        FN_BLOCK_NAMES = %w[p formula ul ol table].freeze
-
-        # A footnote's blocks as [name, block] pairs, in the order they were
-        # written. A footnote built without a recorded order lists
-        # paragraphs first, then the other block types.
-        def fn_block_sequence(fn)
-          queues = FN_BLOCK_NAMES.to_h do |name|
-            [name, Array(safe_attr(fn, name.to_sym)).dup]
-          end
-          order = fn.respond_to?(:block_order) ? Array(fn.block_order) : []
-          names = order.map(&:name).select { |name| queues.key?(name) }
-          if names.empty?
-            names = FN_BLOCK_NAMES.flat_map { |name| [name] * queues[name].size }
-          end
-          names.filter_map do |name|
-            block = queues[name].shift
-            [name, block] if block
-          end
-        end
-
         # A footnote's source attribution. A span, since the same body is
         # shown in the inline popup.
         def fn_source_parts(fn)
-          Array(safe_attr(fn, :fmt_source)).map { |source| source_span(source) }
-        end
-
-        def source_span(source)
-          %( <span class="source">#{render_mixed_inline(source)}</span>)
+          Array(safe_attr(fn, :fmt_source)).map do |source|
+            %( <span class="source">#{render_mixed_inline(source)}</span>)
+          end
         end
 
         # The presentation autonum label of a footnote ("19" for
