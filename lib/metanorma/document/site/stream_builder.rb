@@ -161,6 +161,7 @@ module Metanorma
           @source = source
           @flavor = flavor
           @site = site
+          @site_assets = site ? SiteAssets.new(site) : nil
           @theme = theme
           @jobs = [jobs.to_i, 1].max
           @keys = container_keys(source.collection)

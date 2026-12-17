@@ -107,6 +107,40 @@ RSpec.describe Metanorma::Document::Site::CollectionLoader do
     expect(clause.at_css("style").text).to include("--mn-primary: #3a6e85")
   end
 
+  it "copies local brand and sponsor logos into the site" do
+    FileUtils.mkdir_p(File.join(root, "assets"))
+    File.write(File.join(root, "assets", "pdfa-logo.svg"), "<svg/>")
+    File.write(File.join(root, "assets", "adobe.png"), "png")
+    File.write(File.join(root, "site.yaml"), site_yaml
+      .sub("  name: PDF Association\n", "  name: PDF Association\n  logo: assets/pdfa-logo.svg\n")
+      .sub("  - name: Adobe\n", "  - name: Adobe\n    logo: assets/adobe.png\n")
+      .sub("  - name: Apryse\n", "  - name: Apryse\n    logo: https://example.com/apryse.svg\n"))
+    build
+
+    expect(File.read(File.join(out, "assets", "pdfa-logo.svg"))).to eq("<svg/>")
+    expect(File.read(File.join(out, "assets", "adobe.png"))).to eq("png")
+    index = page("index.html")
+    expect(index.at_css(".site-brand-logo")["src"]).to eq("assets/pdfa-logo.svg")
+    expect(index.css(".site-sponsor-list img").map { |img| img["src"] })
+      .to eq(["assets/adobe.png", "https://example.com/apryse.svg"])
+    clause = page("part-1/clauses/1.html")
+    expect(clause.at_css(".site-brand-logo")["src"]).to eq("../../assets/pdfa-logo.svg")
+  end
+
+  it "fails the build when a configured logo file is missing" do
+    File.write(File.join(root, "site.yaml"), site_yaml
+      .sub("  name: PDF Association\n", "  name: PDF Association\n  logo: assets/absent.svg\n"))
+    expect { build }
+      .to raise_error(ArgumentError, /Site asset not found: assets\/absent.svg/)
+  end
+
+  it "refuses a local logo path that leaves the site directory" do
+    File.write(File.join(root, "site.yaml"), site_yaml
+      .sub("  name: PDF Association\n", "  name: PDF Association\n  logo: ../outside.svg\n"))
+    expect { build }
+      .to raise_error(ArgumentError, /relative to the site directory/)
+  end
+
   it "loads the theme named on the command line over the site config's" do
     File.write(File.join(root, "site.yaml"), site_yaml)
     build(theme: "standoc")

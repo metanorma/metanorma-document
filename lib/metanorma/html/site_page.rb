@@ -13,7 +13,7 @@ module Metanorma
     module SitePage
       # Page = what the builder knows about the page being rendered.
       Page = Struct.new(:node, :graph, :resolver, :order, :home_href, :nav_cache,
-                        :site, keyword_init: true)
+                        :site, :assets, keyword_init: true)
 
       # What the navigation of every page of one document tree shares: the
       # pages in reading order, each one's place in it, title and depth. None
@@ -64,7 +64,7 @@ module Metanorma
         brand = config.brand
         render_liquid("_site_topbar.html.liquid", {
                         "brand_name" => brand&.name,
-                        "brand_logo" => brand&.logo,
+                        "brand_logo" => site_asset_href(brand&.logo),
                         "brand_href" => site_href(brand&.href || "index.html"),
                         "nav" => Array(config.nav).map do |link|
                           { "label" => link.label, "href" => site_href(link.href) }
@@ -88,12 +88,21 @@ module Metanorma
                       })
       end
 
+      # A site configuration logo: its copied asset path (or the web URL as
+      # written), made relative to the page being rendered.
+      def site_asset_href(path)
+        return nil if path.nil? || path.to_s.empty?
+
+        resolved = site_page.assets ? site_page.assets.resolve(path) : path
+        site_href(resolved)
+      end
+
       # A site configuration link is written relative to the site root
       # ("index.html", "pdf-reference/clauses/1.html#scope"); make it
       # relative to the page being rendered so the site works from any folder.
       def site_href(target)
         target = target.to_s
-        return target if target.empty? || target.match?(%r{\A(?:https?:|mailto:|#)})
+        return target if target.empty? || target.match?(%r{\A(?:https?:|mailto:|#|//)})
 
         file, fragment = target.split("#", 2)
         base = site_page.resolver.addresses.file(site_page.node)

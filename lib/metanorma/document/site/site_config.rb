@@ -61,11 +61,18 @@ module Metanorma
         attribute :documents_heading, :string
         attribute :footer_text, :string
 
+        # The directory the configuration file was read from. Relative logo
+        # paths in the configuration resolve against it. Not serialized: it
+        # records where the file lives, not what the file says.
+        attr_accessor :source_dir
+
         # Reads a site configuration file. The YAML keys are the attribute
         # names (title, brand, nav, hero, sponsors, ...), so the model's
         # default mapping needs no key renaming.
         def self.from_file(path)
-          from_yaml(File.read(path))
+          config = from_yaml(File.read(path))
+          config.source_dir = File.dirname(File.expand_path(path))
+          config
         end
       end
     end

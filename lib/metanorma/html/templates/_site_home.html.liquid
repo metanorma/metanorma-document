@@ -49,7 +49,7 @@
   </section>
   {% endif %}
   <main id="site-main" class="site-main">
-    <section class="site-documents-section">
+    <section id="documents" class="site-documents-section">
       <h2 class="site-documents-heading">{{ documents_heading | escape }}</h2>
       <ul class="site-documents">
         {% for document in documents %}<li><a href="{{ document.href | escape }}">{{ document.title | escape }}</a></li>{% endfor %}

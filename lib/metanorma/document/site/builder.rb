@@ -91,6 +91,7 @@ module Metanorma
           @title = title
           @site = site
           @theme = theme
+          @site_assets = site ? SiteAssets.new(site) : nil
           @flavor_options = flavor ? { flavor: flavor } : {}
           @graph = Graph.new(collection, documents: documents, hash_content: false)
           @resolver = resolver&.tap { |given| given.enter(@graph) } ||
@@ -107,8 +108,11 @@ module Metanorma
         end
 
         def build(out_dir)
-          pages = write_pages(OutputWriter.new(File.expand_path(out_dir)))
+          @site_assets&.validate!
+          writer = OutputWriter.new(File.expand_path(out_dir))
+          pages = write_pages(writer)
           served = carry_files
+          @site_assets&.copy(writer)
           write_index(served)
           report = make_report(pages, served)
           @writer.write("site-report.json", JSON.pretty_generate(report.to_h))
@@ -138,7 +142,7 @@ module Metanorma
           renderer = new_renderer(document)
           renderer.site_page = Html::SitePage::Page.new(
             node: node, graph: @graph, resolver: @resolver, order: @order,
-            nav_cache: @nav_cache, site: @site
+            nav_cache: @nav_cache, site: @site, assets: @site_assets
           )
           renderer.link_resolver = @resolver.page_links(node)
           options = @flavor_options.dup
@@ -211,14 +215,15 @@ module Metanorma
             "theme_css" => theme ? theme.to_css_root : "",
             "site_css" => Html::AssetPipeline.new.compile_css,
             "brand_name" => brand&.name,
-            "brand_logo" => brand&.logo,
+            "brand_logo" => @site_assets&.resolve(brand&.logo) || brand&.logo,
             "brand_href" => brand&.href || "index.html",
             "nav" => Array(site.nav).map { |link| { "label" => link.label, "href" => link.href } },
             "hero_eyebrow" => hero&.eyebrow,
             "hero_title" => hero&.title,
             "hero_subtitle" => hero&.subtitle,
             "sponsors" => Array(site.sponsors).map do |sponsor|
-              { "name" => sponsor.name, "url" => sponsor.url, "logo" => sponsor.logo }
+              { "name" => sponsor.name, "url" => sponsor.url,
+                "logo" => @site_assets&.resolve(sponsor.logo) || sponsor.logo }
             end,
             "documents_heading" => site.documents_heading || "Documents",
             "documents" => cover_documents.map do |file, title|
