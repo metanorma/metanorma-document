@@ -75,7 +75,32 @@ module Metanorma
             # The block keeps its id: a cross-reference to a sourcecode
             # block (a listing, a figure placeholder) must resolve.
             id = attribute_string(source_code, :id)
-            ::Sts::NisoSts::Preformat.new(id: id.empty? ? nil : id, content: [text])
+            attrs = { id: id.empty? ? nil : id, content: [text] }
+            footnotes = listing_footnotes(source_code)
+            attrs[:fn] = footnotes unless footnotes.empty?
+            ::Sts::NisoSts::Preformat.new(attrs)
+          end
+
+          # A footnote in a listing is not listing text (decoded_content
+          # leaves it out); it is written as an <fn> of the <preformat>,
+          # after the listing text, so its text is not lost.
+          def listing_footnotes(source_code)
+            body = source_code.body if source_code.is_a?(sourcecode_block_class)
+            return [] unless body
+
+            Array(body.fn).filter_map { |fn| build_listing_fn(fn) }
+          end
+
+          def build_listing_fn(fn_element)
+            paragraphs = Array(fn_element.p).map do |p|
+              ::Sts::NisoSts::Paragraph.new(text: [RenderedTextExtractor.text_of(p).to_s])
+            end
+            return nil if paragraphs.empty?
+
+            attrs = { id: fn_element.id, paragraph: paragraphs }
+            label = fn_element.reference.to_s
+            attrs[:label] = ::Sts::NisoSts::Label.new(content: [label]) unless label.empty?
+            ::Sts::NisoSts::Fn.new(attrs)
           end
 
           private
