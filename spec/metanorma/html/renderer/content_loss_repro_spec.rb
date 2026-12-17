@@ -100,4 +100,86 @@ RSpec.describe "Content loss reproductions" do
     expect(label.text).to eq("EXAMPLE 1 & 2")
     expect(page(example).text).to include("EXBODY")
   end
+
+  # isodoc's fmt_caption2 wraps the name's children in a semx inside fmt-name.
+  def example_with_name_semx(name_math)
+    "<example id=\"exA2\" autonum=\"1\"><fmt-name><span class=\"fmt-caption-label\">" \
+      "<span class=\"fmt-element-name\">EXAMPLE</span> 1</span>" \
+      "<span class=\"fmt-caption-delim\"> — </span>" \
+      "<semx element=\"name\" source=\"_n\">Line in #{name_math}</semx>" \
+      "</fmt-name><p>EXBODY</p></example>"
+  end
+
+  # θ as MathML; used both when building the examples and inside them.
+  def self.r5_math = "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mi>&#x3B8;</mi></math>"
+  def r5_math = self.class.r5_math
+
+  {
+    "a stem" => "<stem type=\"MathML\" id=\"_s\">#{r5_math}<asciimath>theta</asciimath></stem>",
+    "an fmt-stem" => "<fmt-stem type=\"MathML\"><semx element=\"stem\" source=\"_s\">" \
+                     "#{r5_math}</semx></fmt-stem>",
+  }.each do |kind, name_math|
+    it "R5 keeps math as math when #{kind} sits in the name's semx" do
+      label = page(example_with_name_semx(name_math)).css("#exA2 .example-label").first
+
+      expect(label.text).to include("EXAMPLE 1")
+      expect(label.text).to include("Line in")
+      expect(label.text).to include("θ")
+      expect(label.text).not_to include("theta")
+    end
+  end
+
+  it "R5 prints the math once when the name's semx holds a stem and its fmt-stem" do
+    name_math = "<stem type=\"MathML\" id=\"_s\">#{r5_math}<asciimath>theta</asciimath></stem>" \
+                "<fmt-stem type=\"MathML\"><semx element=\"stem\" source=\"_s\">" \
+                "#{r5_math}</semx></fmt-stem>"
+
+    label = page(example_with_name_semx(name_math)).css("#exA2 .example-label").first
+
+    expect(label.text.scan("θ").size).to eq(1)
+    expect(label.text).not_to include("theta")
+  end
+
+  # The ToC and other plain-text readers of a caption print the name's
+  # math as the reader sees it, never as its AsciiMath source words.
+  {
+    "a stem and its fmt-stem" =>
+      "Tab <stem type=\"MathML\" id=\"_ts\">#{r5_math}<asciimath>theta</asciimath></stem>" \
+      "<fmt-stem type=\"MathML\"><semx element=\"stem\" source=\"_ts\">#{r5_math}</semx></fmt-stem>",
+    "the name's semx" =>
+      "<span class=\"fmt-caption-label\">Table 1</span>" \
+      "<span class=\"fmt-caption-delim\"> — </span>" \
+      "<semx element=\"name\" source=\"_tn\">Tab " \
+      "<stem type=\"MathML\" id=\"_ts\">#{r5_math}<asciimath>theta</asciimath></stem>" \
+      "<fmt-stem type=\"MathML\"><semx element=\"stem\" source=\"_ts\">#{r5_math}</semx>" \
+      "</fmt-stem></semx>",
+  }.each do |kind, name|
+    it "R5 never prints a table name's math as AsciiMath in the ToC (#{kind})" do
+      table = "<table id=\"T5\"><fmt-name>#{name}</fmt-name>" \
+              "<tbody><tr><td>c</td></tr></tbody></table>"
+
+      link = page(table).css("a.toc-link[data-target='T5']").first
+
+      expect(link).not_to be_nil
+      expect(link.text).to include("Tab")
+      expect(link.text).not_to include("theta")
+    end
+  end
+
+  it "R5 shows the math of a name held in a semx after the caption label" do
+    example = "<example id=\"X6\"><name id=\"n6\">Line in <stem id=\"s6\" type=\"MathML\">" \
+              "#{r5_math}<asciimath>theta</asciimath></stem></name>" \
+              "<fmt-name><span class=\"fmt-caption-label\"><span class=\"fmt-element-name\">" \
+              "EXAMPLE</span> <semx element=\"autonum\" source=\"X6\">1</semx></span>" \
+              "<span class=\"fmt-caption-delim\"> — </span><semx element=\"name\" source=\"n6\">" \
+              "Line in <fmt-stem type=\"MathML\"><semx element=\"stem\" source=\"s6\">#{r5_math}" \
+              "</semx></fmt-stem></semx></fmt-name><p>EXBODY</p></example>"
+
+    label = page(example).css("#X6 .example-label").first
+
+    expect(label.text).to include("EXAMPLE 1")
+    expect(label.text).to include("Line in")
+    expect(label.text).to include("θ")
+    expect(label.text).not_to include("theta")
+  end
 end

@@ -34,11 +34,21 @@ module Metanorma
         end
 
         # Plain text would print math as its AsciiMath words, so only a
-        # name that holds math is rendered as inline markup.
+        # name that holds math is rendered as inline markup. isodoc wraps
+        # the name's children in a semx inside fmt-name, so the math is
+        # looked for in that semx (and any semx nested in it) as well.
         def self.math_in_name?(fmt_name)
-          [Array(fmt_name.stem), Array(fmt_name.fmt_stem)].any?(&:any?)
+          return true if Array(fmt_name.stem).any? || Array(fmt_name.fmt_stem).any?
+
+          Array(fmt_name.semx).any? { |semx| math_in_semx?(semx) }
         end
-        private_class_method :math_in_name?
+
+        def self.math_in_semx?(semx)
+          Array(semx.stem_child).any? || Array(semx.fmt_stem).any? ||
+            Array(semx.math).any? ||
+            Array(semx.semx).any? { |inner| math_in_semx?(inner) }
+        end
+        private_class_method :math_in_name?, :math_in_semx?
       end
     end
   end

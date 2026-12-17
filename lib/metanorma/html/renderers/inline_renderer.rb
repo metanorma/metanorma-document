@@ -485,7 +485,7 @@ module Metanorma
           display_attrs = %i[text bookmark fmt_xref fmt_eref fmt_origin fmt_link fmt_concept span strong em sup
                              strike underline add del smallcap string_child p semx
                              asciimath math sub_child tt_child br_child tab_child
-                             stem_child figure_child formula_child sourcecode_child
+                             stem_child fmt_stem figure_child formula_child sourcecode_child
                              fn_child refterm fmt_preferred fmt_source ol ul table example_child note_child]
           label_stripped = false
 
@@ -500,7 +500,7 @@ module Metanorma
               end
               parts << escape_html(text)
             when :element
-              parts << render_semx_element(obj)
+              parts << render_semx_element(obj) unless shadowed_stem?(element, obj)
             end
           end
 

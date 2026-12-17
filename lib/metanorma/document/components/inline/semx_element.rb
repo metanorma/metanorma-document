@@ -70,6 +70,11 @@ module Metanorma
           attribute :fmt_source,
                     "Metanorma::Document::Components::Inline::FmtSourceElement",
                     collection: true
+          # The presented math of a name (isodoc's fmt_caption2 wraps an
+          # example name's stem in a semx inside fmt-name).
+          attribute :fmt_stem,
+                    "Metanorma::Document::Components::Inline::FmtStemElement",
+                    collection: true
 
           # Term/metadata child elements
           attribute :title_child, SemxChildElement, collection: true
@@ -147,6 +152,7 @@ module Metanorma
             map_element "ul", to: :ul
             map_element "fmt-preferred", to: :fmt_preferred
             map_element "fmt-source", to: :fmt_source
+            map_element "fmt-stem", to: :fmt_stem
             # Term/metadata children
             map_element "title", to: :title_child
             map_element "name", to: :name_child
