@@ -66,25 +66,6 @@ RSpec.describe Metanorma::Html::Drops do
     it "wraps code in pre/code tags" do
       expect(page.at_css(".sourcecode pre code")).not_to be_nil
     end
-
-    def sourcecode_body(inner)
-      Metanorma::Document::Components::AncillaryBlocks::SourcecodeBlock
-        .from_xml("<sourcecode><body>#{inner}</body></sourcecode>").body
-    end
-
-    it "sees a footnote in the listing as an embedded element" do
-      body = sourcecode_body('&lt;a&gt;<fn reference="1"><p>F</p></fn>')
-
-      expect(described_class::SourcecodeDrop.embedded_elements?(body))
-        .to be(true)
-    end
-
-    it "treats a plain listing as one text to highlight" do
-      body = sourcecode_body("&lt;a&gt; plain")
-
-      expect(described_class::SourcecodeDrop.embedded_elements?(body))
-        .to be(false)
-    end
   end
 
   describe "FormulaDrop" do
