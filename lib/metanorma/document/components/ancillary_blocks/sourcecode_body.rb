@@ -1,61 +1,54 @@
 # frozen_string_literal: true
 
+require "cgi"
+
 module Metanorma
   module Document
     module Components
       module AncillaryBlocks
-        # The <body> of a <sourcecode>: the listing's text runs, mixed with
-        # the inline elements a listing can hold — callouts, footnotes,
-        # semx/xref/fmt-xref cross-references (hyperlinked schemas),
-        # bookmarks, highlight spans. Read it with `each_mixed_content`.
         class SourcecodeBody < Lutaml::Model::Serializable
-          include Metanorma::Document::Components::Inline::Vocabulary
-
-          attribute :callout,
-                    Metanorma::Document::Components::ReferenceElements::Callout,
-                    collection: true
-          attribute :fmt_xref,
-                    Metanorma::Document::Components::Inline::FmtXrefElement,
-                    collection: true
+          attribute :content, :string
 
           xml do
             # Type-only (embedded) model: SourcecodeBlock carries the
             # <body> tag through its own `map_element "body"` mapping.
-            mixed_content
-            map_content to: :text
-            map_element "callout", to: :callout
-            map_element "fmt-xref", to: :fmt_xref
-            Metanorma::Document::Components::Inline::Vocabulary::VocabularyXmlMapping
-              .apply_inline_mappings(self)
+            # A root-level element declaration must NOT be added back:
+            # with an element declared, lutaml-model drops the raw
+            # map_all_content capture at the root (content comes out nil
+            # on every 0.8.x in the supported range), while the embedded
+            # path — the only one this class takes — round-trips it.
+            map_all_content to: :content
           end
 
-          # The listing as plain text, built from the text runs. Callouts
-          # show as their literal `<1>` marker, as the legacy isodoc output
-          # does. A footnote is not listing text and is left out. Any other
-          # element (semx, xref, a highlight span) is presentation: its
-          # text is kept.
+          # The source text with XML entities DECODED (`&lt;` → `<`).
+          #
+          # `content` is markup-encoded by design: map_all_content keeps
+          # the raw inner markup so to_xml can re-emit it verbatim
+          # (roundtrip fidelity). Consumers that display the code as
+          # text need the decoded form — without it they double-escape
+          # (`&amp;lt;`) or hand-roll fragile gsub chains. Comments in
+          # the listing stay literal ("<!-- ... -->").
+          #
+          # Callout markers (`<callout target="...">1</callout>`) are
+          # elements inside the listing; they are shown as the literal
+          # `<1>` marker, as the legacy isodoc output does (not inside comments).
+          #
+          # Any other element left in the raw markup (isodoc wraps
+          # highlighted text in <span class="highlight">) is presentation,
+          # not listing text: its tags are dropped and its text kept. Real
+          # angle brackets in the listing are entities at this point, so
+          # they are not mistaken for tags.
           def decoded_content
-            self.class.listing_text(self)
+            raw = Array(content).join.gsub(CALLOUT_OR_COMMENT_OR_TAG) do
+              $1 || ($2 && "&lt;#{$2}&gt;")
+            end
+            CGI.unescapeHTML(raw)
           end
 
-          def self.listing_text(node)
-            parts = []
-            node.each_mixed_content do |child|
-              parts << listing_part(child)
-            end
-            parts.join
-          end
-
-          def self.listing_part(child)
-            case child
-            when String then child
-            when Metanorma::Document::Components::ReferenceElements::Callout
-              "<#{Array(child.text).join}>"
-            when Metanorma::Document::Components::Inline::FnElement then ""
-            when Lutaml::Model::Serializable then listing_text(child)
-            else child.to_s
-            end
-          end
+          # A comment is matched first so callout-looking text inside it
+          # stays literal.
+          CALLOUT_OR_COMMENT_OR_TAG =
+            %r{(<!--.*?-->)|<callout\b[^>]*>(.*?)</callout>|</?[A-Za-z][^>]*>}m
         end
       end
     end
