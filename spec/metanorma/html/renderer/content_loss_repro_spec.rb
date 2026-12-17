@@ -30,4 +30,17 @@ RSpec.describe "Content loss reproductions" do
     expect(html).to include("body")
     expect(html).to include("SOURCELINE")
   end
+
+  it "R3 prints a formula inside a table footnote" do
+    table = "<table><tbody><tr><td>cell<fn reference=\"1\" id=\"fnR3\">" \
+            "<p>FNPARA</p><formula id=\"fR3\"><stem type=\"MathML\">" \
+            "<math xmlns=\"http://www.w3.org/1998/Math/MathML\">" \
+            "<mi>FNFORMULA</mi></math></stem></formula>" \
+            "</fn></td></tr></tbody></table>"
+
+    html = page(table).text
+
+    expect(html).to include("FNPARA")
+    expect(html).to include("FNFORMULA")
+  end
 end
