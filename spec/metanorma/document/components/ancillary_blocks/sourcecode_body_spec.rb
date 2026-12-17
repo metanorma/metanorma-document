@@ -68,6 +68,23 @@ RSpec.describe Metanorma::Document::Components::AncillaryBlocks::SourcecodeBody 
       expect(decoded(body)).to eq(body)
     end
 
+    it "keeps the text of an xref in the listing" do
+      expect(decoded('a <xref target="t">XR</xref> b')).to eq("a XR b")
+    end
+
+    it "keeps the text of a concept in the listing" do
+      expect(decoded("a <concept><refterm>RT</refterm></concept> b"))
+        .to eq("a RT b")
+    end
+
+    it "writes a callout back with its number once" do
+      xml = Metanorma::Document::Components::AncillaryBlocks::SourcecodeBlock
+        .from_xml('<sourcecode><body>x <callout target="c">1</callout></body></sourcecode>')
+        .to_xml
+
+      expect(xml).to include('<callout target="c">1</callout>')
+    end
+
     it "does not touch escaped callout markup" do
       expect(decoded("&lt;callout target=\"x\"&gt;1&lt;/callout&gt;"))
         .to eq('<callout target="x">1</callout>')

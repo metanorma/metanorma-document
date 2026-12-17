@@ -64,12 +64,21 @@ module Metanorma
             when Metanorma::Document::Components::ReferenceElements::Callout
               "<#{Array(child.text).join}>"
             when Metanorma::Document::Components::Inline::FnElement then ""
-            when Lutaml::Model::Serializable then listing_text(child)
+            when Lutaml::Model::Serializable then element_text(child)
             else child.to_s
             end
           end
 
-          private
+          # A presentation element's text: its mixed runs (semx, spans),
+          # or, for an element without them (xref, concept), the plain
+          # text the model-walking extractor gives.
+          def self.element_text(child)
+            text = listing_text(child)
+            return text unless text.empty?
+
+            Metanorma::Document::PlainText::EXTRACTOR
+              .extract_plain_text(child, strip: false).to_s
+          end
 
           # The one exception to the CLAUDE.md rule "use each_mixed_content
           # for mixed content": each_mixed_content in lutaml-model
@@ -83,7 +92,11 @@ module Metanorma
           # each_mixed_content, once lutaml-model yields comment nodes
           # (upstream issue: "each_mixed_content should yield comment nodes
           # (they are already in element_order and to_xml writes them back)").
+          # The HTML code renderer walks the body with it too, so comments
+          # stay in the rendered listing.
           def each_body_node
+            return enum_for(:each_body_node) unless block_given?
+
             return unless element_order
 
             attr_for = body_element_attributes
@@ -101,6 +114,8 @@ module Metanorma
               end
             end
           end
+
+          private
 
           def body_element_attributes
             self.class.mappings_for(:xml).mapping_elements_hash

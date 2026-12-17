@@ -68,4 +68,27 @@ RSpec.describe "Content loss reproductions" do
 
     expect(page(code).text).to include("FOOTTEXT")
   end
+
+  def code_pre(body)
+    page("<sourcecode id=\"sc\" lang=\"xml\"><body>#{body}</body></sourcecode>")
+      .at_css("pre")
+  end
+
+  it "R4 keeps the code line going after a footnote marker" do
+    pre = code_pre("&lt;schema&gt;<fn reference=\"1\" id=\"fnsc\"><p>F</p></fn> tail")
+
+    expect(pre.text).not_to include("\n tail")
+  end
+
+  it "R4 keeps an XML comment in a listing that also holds a footnote" do
+    pre = code_pre("&lt;a&gt; <!-- CMT --><fn reference=\"1\" id=\"fnsc\"><p>F</p></fn> end")
+
+    expect(pre.text).to include("<!-- CMT -->")
+  end
+
+  it "R4 keeps an xref's text in a listing, inside its link" do
+    pre = code_pre("&lt;a&gt; <xref target=\"sc\">XREFTEXT</xref> end")
+
+    expect(pre.at_css("a.xref").text).to eq("XREFTEXT")
+  end
 end

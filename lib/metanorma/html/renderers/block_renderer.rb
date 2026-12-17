@@ -600,20 +600,42 @@ module Metanorma
         # elements render as their inline HTML inside the code, as the
         # legacy IsoDoc engine did (it walked the listing's children).
         # The body is a typed mixed-content model, walked in order.
+        # The body is walked with SourcecodeBody#each_body_node, which
+        # also yields the listing's XML comments (each_mixed_content
+        # drops them); a comment stays literal code text.
         def render_code_body_html(body, lang: nil)
-          render_code_node(body, lang: lang)
-        end
-
-        def render_code_node(node, lang: nil)
           parts = []
-          node.each_mixed_content do |child|
-            parts << if child.is_a?(String)
-                       XmlHighlighter.highlight(child, lang: lang)
+          body.each_body_node do |child|
+            parts << if child.is_a?(Metanorma::Document::Components::AncillaryBlocks::SourcecodeBody::Comment)
+                       XmlHighlighter.highlight("<!--#{child.text}-->",
+                                                lang: lang)
                      else
-                       render_code_element(child, lang: lang)
+                       render_code_child(child, lang: lang)
                      end
           end
           parts.join
+        end
+
+        # An element without mixed children (xref, concept, ...) keeps
+        # its plain text, as the listing's decoded text does.
+        def render_code_node(node, lang: nil)
+          parts = []
+          node.each_mixed_content do |child|
+            parts << render_code_child(child, lang: lang)
+          end
+          html = parts.join
+          return html unless html.empty?
+
+          XmlHighlighter.highlight(
+            coordinator.extract_plain_text(node, strip: false).to_s,
+            lang: lang,
+          )
+        end
+
+        def render_code_child(child, lang: nil)
+          return XmlHighlighter.highlight(child, lang: lang) if child.is_a?(String)
+
+          render_code_element(child, lang: lang)
         end
 
         def render_code_element(el, lang: nil)
@@ -623,7 +645,9 @@ module Metanorma
           when Metanorma::Document::Components::Inline::FnElement
             # A footnote in the listing is a footnote: a marker in the
             # code, its text in the footnote list (not inside the <pre>).
-            coordinator.render_fn(el, popup: false).to_s
+            # The marker template ends in a newline; inside <pre> that
+            # would break the code line, so it is trimmed.
+            coordinator.render_fn(el, popup: false).to_s.strip
           when Metanorma::Document::Components::IdElements::Bookmark
             id = safe_attr(el, :anchor) || safe_attr(el, :id)
             %(<a id="#{escape_html(id.to_s)}"></a>)
