@@ -34,9 +34,8 @@ css_class: nil, annotations_html: nil)
                         ""
                       end
 
-          raw_body = Array(sc.body&.content).join
-          code_html = if raw_body.match?(EMBEDDED_INLINE_TAG)
-                        renderer.render_code_body_html(raw_body, lang: lang)
+          code_html = if embedded_elements?(sc.body)
+                        renderer.render_code_body_html(sc.body, lang: lang)
                       else
                         XmlHighlighter.highlight(code_text, lang: lang)
                       end
@@ -51,11 +50,17 @@ css_class: nil, annotations_html: nil)
           )
         end
 
-        # Real element tags in the body's raw (markup-encoded) content:
-        # hyperlinked listings carry semx/xref/bookmark elements among
-        # the code. Code angle brackets are entities in this form, so a
-        # literal tag here is always a document element.
-        EMBEDDED_INLINE_TAG = %r{<(semx|bookmark|xref|fmt-xref)\b}
+        # Document elements a listing can carry among its code:
+        # hyperlinked listings hold semx/xref/bookmark elements, and a
+        # listing may hold a footnote. Such a body is walked run by run;
+        # any other body is highlighted as one text.
+        EMBEDDED_ELEMENTS = %i[semx bookmark xref fmt_xref fn].freeze
+
+        def self.embedded_elements?(body)
+          return false unless body
+
+          EMBEDDED_ELEMENTS.any? { |name| !Array(body.public_send(name)).empty? }
+        end
 
         # Callout annotations render as a Key definition list under the
         # code, like the native isodoc figdl block. Callouts are numbered

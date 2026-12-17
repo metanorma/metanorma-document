@@ -51,4 +51,34 @@ RSpec.describe Metanorma::Document::Sts::Transformer::NoteTransformer do
     errors = schema.validate(sts_xml)
     expect(errors).to be_empty
   end
+
+  context "with a footnote in a source listing" do
+    let(:input_xml) do
+      <<~XML
+        <metanorma xmlns="https://www.metanorma.org/ns/standoc" type="presentation" flavor="iso">
+          <bibdata type="standard">
+            <title language="en" type="main">Listing</title>
+            <language>en</language>
+          </bibdata>
+          <sections>
+            <clause id="scope"><title>Scope</title>
+              <sourcecode id="sc" lang="xml"><body>&lt;schema&gt;<fn reference="1" id="fnsc"><p>FOOTTEXT</p></fn> tail</body></sourcecode>
+            </clause>
+          </sections>
+        </metanorma>
+      XML
+    end
+
+    it "keeps the listing text without the footnote text" do
+      expect(sts_xml).to include("&lt;schema&gt; tail</preformat>").or include("&lt;schema&gt; tail<fn")
+    end
+
+    it "keeps the footnote text as a footnote of the preformat" do
+      expect(sts_xml).to match(%r{<preformat id="sc">.*<fn id="fnsc">.*FOOTTEXT.*</fn>.*</preformat>}m)
+    end
+
+    it "stays valid against the NISO STS schema" do
+      expect(schema.validate(sts_xml)).to be_empty
+    end
+  end
 end
