@@ -39,12 +39,6 @@ RSpec.describe Metanorma::Document::Components::AncillaryBlocks::SourcecodeBody 
       expect(body.decoded_content).to eq("<standard> plain")
     end
 
-    it "keeps the markup-encoded form in content for roundtrip fidelity" do
-      body = parse_body
-
-      expect(body.content).to eq("&lt;standard&gt; plain")
-    end
-
     it "keeps XML comments as literal text" do
       body = Metanorma::Document::Components::AncillaryBlocks::SourcecodeBlock
         .from_xml(
@@ -77,6 +71,20 @@ RSpec.describe Metanorma::Document::Components::AncillaryBlocks::SourcecodeBody 
     it "does not touch escaped callout markup" do
       expect(decoded("&lt;callout target=\"x\"&gt;1&lt;/callout&gt;"))
         .to eq('<callout target="x">1</callout>')
+    end
+  end
+
+  describe "footnotes (R4)" do
+    let(:body_inner) do
+      '&lt;schema&gt;<fn reference="1" id="fnsc"><p>FOOTTEXT</p></fn> tail'
+    end
+
+    it "reads a footnote in the listing as a footnote element" do
+      expect(parse_body.fn.first.p.first.to_xml).to include("FOOTTEXT")
+    end
+
+    it "keeps the footnote text out of the listing text" do
+      expect(parse_body.decoded_content).to eq("<schema> tail")
     end
   end
 

@@ -999,8 +999,8 @@ module Metanorma
         @block_renderer.render_sourcecode(sc, **)
       end
 
-      def render_code_body_html(raw, lang: nil)
-        @block_renderer.render_code_body_html(raw, lang: lang)
+      def render_code_body_html(body, lang: nil)
+        @block_renderer.render_code_body_html(body, lang: lang)
       end
 
       def render_formula(formula,

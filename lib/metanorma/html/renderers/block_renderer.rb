@@ -598,53 +598,54 @@ module Metanorma
         # semx/xref cross-references into the listing (hyperlinked
         # schemas), bookmarks. Text runs render highlighted as usual;
         # elements render as their inline HTML inside the code, as the
-        # legacy IsoDoc engine did (it walked the listing's children and
-        # parsed each). The raw content is markup-encoded: real elements
-        # are literal tags, code angle brackets are entities, so the
-        # fragment parses as XML.
-        def render_code_body_html(raw, lang: nil)
-          require "moxml"
-          frag = Moxml.parse("<z>#{raw}</z>").root
-          render_code_node(frag, lang: lang)
+        # legacy IsoDoc engine did (it walked the listing's children).
+        # The body is a typed mixed-content model, walked in order.
+        def render_code_body_html(body, lang: nil)
+          render_code_node(body, lang: lang)
         end
 
         def render_code_node(node, lang: nil)
-          node.children.map do |child|
-            if child.text?
-              XmlHighlighter.highlight(child.text, lang: lang)
-            else
-              render_code_element(child, lang: lang)
-            end
-          end.join
+          parts = []
+          node.each_mixed_content do |child|
+            parts << if child.is_a?(String)
+                       XmlHighlighter.highlight(child, lang: lang)
+                     else
+                       render_code_element(child, lang: lang)
+                     end
+          end
+          parts.join
         end
 
         def render_code_element(el, lang: nil)
-          case el.name
-          when "callout"
-            escape_html("<#{el.text}>")
-          when "fn"
+          case el
+          when Metanorma::Document::Components::ReferenceElements::Callout
+            escape_html("<#{Array(el.text).join}>")
+          when Metanorma::Document::Components::Inline::FnElement
             # A footnote in the listing is a footnote: a marker in the
             # code, its text in the footnote list (not inside the <pre>).
-            fn = Metanorma::Document::Components::Inline::FnElement
-              .from_xml(el.to_xml)
-            coordinator.render_fn(fn, popup: false).to_s
-          when "bookmark"
-            id = el["anchor"] || el["id"]
+            coordinator.render_fn(el, popup: false).to_s
+          when Metanorma::Document::Components::IdElements::Bookmark
+            id = safe_attr(el, :anchor) || safe_attr(el, :id)
             %(<a id="#{escape_html(id.to_s)}"></a>)
-          when "fmt-xref", "xref"
-            inner = render_code_node(el, lang: lang)
-            target = el["target"] || el["to"]
-            if target
-              %(<a class="xref" href="##{escape_html(target)}">#{inner}</a>)
-            else
-              inner
-            end
-          else
-            # Presentation wrappers (semx et al) and anything unknown:
-            # tags drop, content keeps, matching the listing's decoded
-            # text semantics.
+          when Metanorma::Document::Components::Inline::FmtXrefElement,
+               Metanorma::Document::Components::Inline::XrefElement
+            code_xref_html(el, lang: lang)
+          when Lutaml::Model::Serializable
+            # Presentation wrappers (semx, highlight spans) and anything
+            # else: the wrapper drops, its content keeps, matching the
+            # listing's decoded text.
             render_code_node(el, lang: lang)
+          else
+            XmlHighlighter.highlight(el.to_s, lang: lang)
           end
+        end
+
+        def code_xref_html(xref, lang: nil)
+          inner = render_code_node(xref, lang: lang)
+          target = safe_attr(xref, :target)
+          return inner unless target
+
+          %(<a class="xref" href="##{escape_html(target)}">#{inner}</a>)
         end
 
         def render_formula(formula, **_opts)
