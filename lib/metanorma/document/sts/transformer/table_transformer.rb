@@ -107,6 +107,7 @@ module Metanorma
                 when :monospace then c.monospace value
                 when :bold then c.bold value
                 when :italic then c.italic value
+                when :image then c.inline_graphic inline_graphic(value)
                 when :paragraph
                   paragraph = paragraph_transformer.transform(value)
                   c.paragraph paragraph if paragraph
@@ -288,6 +289,11 @@ module Metanorma
               when :monospace
                 flush.call
                 entries << [:monospace, ::Sts::NisoSts::Monospace.new(content: [text])]
+              when :image
+                next unless FigureTransformer.image_href(node)
+
+                flush.call
+                entries << [:image, node]
               when :bold
                 flush.call
                 entries << [:bold, ::Sts::TbxIsoTml::Bold.new(value: [text])]
@@ -362,10 +368,14 @@ module Metanorma
                 next
               end
 
+              next if restated_in_cell?(cell, node)
+
               case node.class.name&.split("::")&.last
+              when "Image"
+                yield(:image, node, nil)
               when "StemInlineElement", "StemBlockElement"
                 yield(:stem, node, nil)
-              when "FmtStemElement", "AsciimathElement"
+              when "FmtStemElement", "AsciimathElement", "IndexElement"
                 next
               when "TtElement", "MonospaceElement"
                 yield(:monospace, node, RenderedTextExtractor.text_of(node))
@@ -409,6 +419,25 @@ module Metanorma
                 yield(:text, node, text) if text && !text.empty?
               end
             end
+          end
+
+          # A concept or date whose rendered form sits beside it in the
+          # cell: printing both would repeat the words.
+          def restated_in_cell?(cell, node)
+            case node
+            when Metanorma::Document::Components::Inline::ConceptElement
+              Array(cell.fmt_concept).any?
+            when Metanorma::Document::Components::Inline::DateElement
+              Array(cell.fmt_date).any?
+            else
+              false
+            end
+          end
+
+          def inline_graphic(image)
+            ::Sts::NisoSts::InlineGraphic.new(
+              xlink_href: FigureTransformer.image_href(image),
+            )
           end
 
           def build_inline_formula(stem_node)
