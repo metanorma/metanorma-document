@@ -44,6 +44,8 @@ module Metanorma
                     collection: true
           attribute :semx, "Metanorma::Document::Components::Inline::SemxElement",
                     collection: true
+          attribute :bookmark, "Metanorma::Document::Components::IdElements::Bookmark",
+                    collection: true
           attribute :content, :string, collection: true
 
           xml do
@@ -70,6 +72,7 @@ module Metanorma
             map_element "br", to: :br
             map_element "fn", to: :fn
             map_element "semx", to: :semx
+            map_element "bookmark", to: :bookmark
             map_content to: :content
           end
         end
