@@ -46,10 +46,17 @@ RSpec.describe "Table cell inline elements" do
   end
 
   it "keeps the images through to_xml" do
-    row = document(images).to_xml
-    cell = Nokogiri::XML(row).remove_namespaces!.at_xpath("//table[@id='cells']//td")
+    td = Metanorma::Document::Components::Tables::TextTableCell
+    xml = "<td>('cable' <image id=\"i2\" src=\"b.png\" mimetype=\"image/png\"/> " \
+          "in NX and <image id=\"i3\" src=\"c.png\" mimetype=\"image/png\"/> in CATIA)</td>"
+    cell = td.from_xml(td.from_xml(xml).to_xml)
 
-    expect(cell.element_children.map { |e| e["src"] }).to eq(["b.png", "c.png"])
+    parts = []
+    cell.each_mixed_content do |child|
+      parts << (child.is_a?(String) ? child.strip : child.source)
+    end
+    expect(parts.reject(&:empty?))
+      .to eq(["('cable'", "b.png", "in NX and", "c.png", "in CATIA)"])
   end
 
   it "prints a concept, a date and an index term once or not at all" do
