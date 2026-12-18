@@ -39,12 +39,6 @@ RSpec.describe Metanorma::Document::Components::AncillaryBlocks::SourcecodeBody 
       expect(body.decoded_content).to eq("<standard> plain")
     end
 
-    it "keeps the markup-encoded form in content for roundtrip fidelity" do
-      body = parse_body
-
-      expect(body.content).to eq("&lt;standard&gt; plain")
-    end
-
     it "keeps XML comments as literal text" do
       body = Metanorma::Document::Components::AncillaryBlocks::SourcecodeBlock
         .from_xml(
@@ -74,9 +68,120 @@ RSpec.describe Metanorma::Document::Components::AncillaryBlocks::SourcecodeBody 
       expect(decoded(body)).to eq(body)
     end
 
+    it "keeps the text of an xref in the listing" do
+      expect(decoded('a <xref target="t">XR</xref> b')).to eq("a XR b")
+    end
+
+    it "keeps the text of a concept in the listing" do
+      expect(decoded("a <concept><refterm>RT</refterm></concept> b"))
+        .to eq("a RT b")
+    end
+
+    it "writes a callout back with its number once" do
+      xml = Metanorma::Document::Components::AncillaryBlocks::SourcecodeBlock
+        .from_xml('<sourcecode><body>x <callout target="c">1</callout></body></sourcecode>')
+        .to_xml
+
+      expect(xml).to include('<callout target="c">1</callout>')
+    end
+
     it "does not touch escaped callout markup" do
       expect(decoded("&lt;callout target=\"x\"&gt;1&lt;/callout&gt;"))
         .to eq('<callout target="x">1</callout>')
+    end
+  end
+
+  describe "typed mixed content" do
+    let(:body_inner) do
+      '&lt;a&gt; <callout target="c">1</callout> <xref target="t">T</xref>'
+    end
+
+    it "reads the listing's elements into typed collections" do
+      body = parse_body
+
+      expect([body.callout.size, body.xref.first.target]).to eq([1, "t"])
+    end
+
+    it "yields the text runs and elements in order" do
+      kinds = parse_body.each_mixed_content.map { |c| c.class.name.split("::").last }
+
+      expect(kinds).to eq(%w[String Callout String XrefElement])
+    end
+  end
+
+  describe "footnotes (R4)" do
+    let(:body_inner) do
+      '&lt;schema&gt;<fn reference="1" id="fnsc"><p>FOOTTEXT</p></fn> tail'
+    end
+
+    it "reads a footnote in the listing as a footnote element" do
+      expect(parse_body.fn.first.p.first.to_xml).to include("FOOTTEXT")
+    end
+
+    it "keeps the footnote text out of the listing text" do
+      expect(parse_body.decoded_content).to eq("<schema> tail")
+    end
+
+    it "lists footnotes nested in a semx as well as direct ones, in written order" do
+      body = Metanorma::Document::Components::AncillaryBlocks::SourcecodeBlock
+        .from_xml('<sourcecode><body>a<fn reference="1" id="f1"><p>ONE</p></fn> ' \
+                  '<semx element="x" source="y">N<fn reference="2" id="f2"><p>TWO</p></fn></semx> ' \
+                  "b</body></sourcecode>")
+        .body
+
+      expect(body.footnotes.map(&:id)).to eq(%w[f1 f2])
+      expect(body.decoded_content).to eq("a N b")
+    end
+  end
+
+  describe "CDATA sections" do
+    def block(body_xml)
+      Metanorma::Document::Components::AncillaryBlocks::SourcecodeBlock
+        .from_xml("<sourcecode><body>#{body_xml}</body></sourcecode>")
+    end
+
+    it "keeps a listing that is only a CDATA section" do
+      expect(block("<![CDATA[<raw>&]]>").body.decoded_content).to eq("<raw>&")
+    end
+
+    it "keeps a CDATA section between text runs, in order" do
+      expect(block("a <![CDATA[<raw>&]]> b").body.decoded_content)
+        .to eq("a <raw>& b")
+    end
+
+    it "writes the CDATA text back on to_xml" do
+      reparsed = Metanorma::Document::Components::AncillaryBlocks::SourcecodeBlock
+        .from_xml(block("<![CDATA[<raw>&]]>").to_xml)
+
+      expect(reparsed.body.decoded_content).to eq("<raw>&")
+    end
+
+    it "writes CDATA text back next to a callout" do
+      xml = block('<![CDATA[<raw>&]]> <callout target="c">1</callout>').to_xml
+
+      expect(xml).to include("&lt;raw&gt;&amp; <callout")
+    end
+
+    it "keeps a CDATA section inside a text run" do
+      expect(block("x<![CDATA[<y>]]>z").body.decoded_content).to eq("x<y>z")
+    end
+
+    it "yields the CDATA text before a footnote in the listing" do
+      nodes = block('<![CDATA[if (a < b) {}]]><fn reference="7"><p>F</p></fn> tail')
+        .body.each_body_node.to_a
+
+      expect(nodes.first).to eq("if (a < b) {}")
+      expect(nodes.last).to eq(" tail")
+    end
+  end
+
+  describe "stem in a listing" do
+    it "writes the stem's math text back on to_xml" do
+      xml = Metanorma::Document::Components::AncillaryBlocks::SourcecodeBlock
+        .from_xml('<sourcecode id="s"><body>a <stem type="AsciiMath">x+1</stem> b</body></sourcecode>')
+        .to_xml
+
+      expect(xml).to include('<body>a <stem type="AsciiMath">x+1</stem> b</body>')
     end
   end
 
