@@ -168,6 +168,21 @@ RSpec.describe "HTML renderer text that used to be dropped" do
     expect(shown.at_css("p#amended").text).to eq("Amended clause")
   end
 
+  { "before the first clause" => /<sections[^>]*>/,
+    "between terms blocks" => %r{</terms>} }.each do |place, at|
+    it "shows a floating title directly under sections, #{place}, once" do
+      pair = '<floating-title depth="2" semx-id="ft" original-id="ft">Loose ' \
+             'heading</floating-title><p id="ft" depth="2" ' \
+             'type="floating-title"><semx element="floating-title" ' \
+             'source="ft">Loose heading</semx></p>'
+      shown = page(File.read(fixture).sub(at) { |tag| "#{tag}#{pair}" })
+
+      expect(shown.css("h2#ft").map { |h| h.text.strip })
+        .to eq(["Loose heading"])
+      expect(shown.text.scan("Loose heading").size).to eq(1)
+    end
+  end
+
   it "keeps a formula in a term example, between its paragraphs" do
     math = '<math xmlns="http://www.w3.org/1998/Math/MathML"><mi>T</mi></math>'
     example = "<termexample id=\"tex-1\"><p>The period is</p>" \
