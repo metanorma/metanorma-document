@@ -82,4 +82,82 @@ RSpec.describe "kaleidl numbering in the HTML renderer" do
     expect(renderer.numbering).to be_a(Metanorma::Html::Labeller)
     expect(renderer.kaleidl_number("AnnexB")).to eq("B")
   end
+
+  # Taste documents declare their base flavor and share its model; only the
+  # publisher abbreviation on bibdata names the taste.
+  def taste_registry(base, taste, abbreviation)
+    root = "Metanorma::Standoc::Document::Root"
+    Metanorma::Core::FlavorRegistry.new
+      .register(Metanorma::Core::Flavor.new(name: base, model_root: root))
+      .register(Metanorma::Core::Flavor.new(name: taste, base_flavor: base,
+                                            model_root: root,
+                                            publisher_abbr: abbreviation))
+  end
+
+  def taste_document(declared, abbreviation)
+    publisher = '<contributor><role type="author"/><organization>' \
+                "<name>X</name><abbreviation>#{abbreviation}</abbreviation>" \
+                "</organization></contributor>"
+    source = File.read(xml).sub('flavor="standoc"', %(flavor="#{declared}"))
+      .sub("<language>", "#{publisher}<language>")
+    Metanorma::Standoc::Document::Root.from_xml(source)
+  end
+
+  def render_taste_document(base, taste, abbreviation)
+    allow(Metanorma::Core::Flavors).to receive(:table)
+      .and_return(taste_registry(base, taste, abbreviation))
+    Metanorma::Html::Generator.generate(taste_document(base, abbreviation))
+  end
+
+  [["swf", "SWF"], ["pdfa", "PDF Association"]].each do |taste, abbreviation|
+    it "prints kaleidl's numbers for a #{taste} document" do
+      html = render_taste_document(:ribose, taste.to_sym, abbreviation)
+      expect(html).to include("Table</span> 1</span>", "Figure</span> 1</span>")
+      expect(html).not_to include("Table</span> 5</span>")
+    end
+  end
+
+  it "keeps the base flavor's numbering for a taste that is not listed" do
+    html = render_taste_document(:iso, :iala, "IALA")
+    expect(html).to include("Table</span> 1</span>")
+  end
+
+  %w[iec itu un cc ribose cie jcgm].each do |flavor|
+    it "prints kaleidl's numbers for #{flavor}" do
+      expect(Metanorma::Html::LabelProfile.kaleidl?(flavor)).to be(true)
+    end
+  end
+
+  # isodoc's IEC, CIE and JCGM cross-references build on ISO's.
+  it "leaves units notes unnumbered for the ISO-based flavors" do
+    %w[iec cie jcgm].each do |flavor|
+      expect(Metanorma::Html::LabelProfile.units_notes?(flavor)).to be(false)
+    end
+  end
+
+  it "takes no figure number for CIE source code" do
+    expect(Metanorma::Html::LabelProfile.sourcecode_figures?("cie")).to be(false)
+  end
+
+  %w[iso jcgm].each do |declared|
+    it "resolves jcgm for a JCGM document declaring #{declared}" do
+      allow(Metanorma::Core::Flavors).to receive(:table)
+        .and_return(taste_registry(:iso, :jcgm, "JCGM"))
+      renderer = Metanorma::Html::StandardRenderer.new
+      renderer.generate_body(taste_document(declared, "JCGM"))
+      expect(renderer.send(:numbering_flavor).to_s).to eq("jcgm")
+    end
+  end
+
+  it "resolves cie for a document declaring cie" do
+    registry = Metanorma::Core::FlavorRegistry.new.register(
+      Metanorma::Core::Flavor.new(name: :cie,
+                                  model_root: "Metanorma::Standoc::Document::Root"),
+    )
+    allow(Metanorma::Core::Flavors).to receive(:table).and_return(registry)
+    renderer = Metanorma::Html::StandardRenderer.new
+    renderer.generate_body(taste_document("cie", "CIE"),
+                           theme: Metanorma::Html::Theme.load("iso"))
+    expect(renderer.send(:numbering_flavor).to_s).to eq("cie")
+  end
 end
