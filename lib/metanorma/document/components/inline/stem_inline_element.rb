@@ -22,7 +22,6 @@ module Metanorma
 
           xml do
             element "stem"
-            mixed_content
             map_content to: :text
             map_attribute "id", to: :id
             map_attribute "block", to: :block

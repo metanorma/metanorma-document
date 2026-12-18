@@ -118,8 +118,8 @@ RSpec.describe Metanorma::Document::Components::AncillaryBlocks::SourcecodeBody 
       expect(parse_body.fn.first.p.first.to_xml).to include("FOOTTEXT")
     end
 
-    it "keeps the footnote text out of the listing text" do
-      expect(parse_body.decoded_content).to eq("<schema> tail")
+    it "leaves the footnote text out of the listing text when asked" do
+      expect(parse_body.decoded_content(footnotes: false)).to eq("<schema> tail")
     end
 
     it "lists footnotes nested in a semx as well as direct ones, in written order" do
@@ -130,7 +130,16 @@ RSpec.describe Metanorma::Document::Components::AncillaryBlocks::SourcecodeBody 
         .body
 
       expect(body.footnotes.map(&:id)).to eq(%w[f1 f2])
-      expect(body.decoded_content).to eq("a N b")
+      expect(body.decoded_content(footnotes: false)).to eq("a N b")
+    end
+  end
+
+  describe "#content" do
+    # Released callers (metanorma-oiml 0.1.15) unescape this string.
+    let(:body_inner) { "a &lt; b &amp;amp; c" }
+
+    it "gives the listing text escaped, as the raw capture did" do
+      expect(CGI.unescapeHTML(parse_body.content)).to eq("a < b &amp; c")
     end
   end
 

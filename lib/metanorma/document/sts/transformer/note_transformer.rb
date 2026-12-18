@@ -207,7 +207,7 @@ module Metanorma
           def preformat_text(source_code)
             return unless source_code.is_a?(sourcecode_block_class)
 
-            text = source_code.body&.decoded_content
+            text = source_code.body&.decoded_content(footnotes: false)
             return text unless text.nil? || text.empty?
 
             decoded_sourcecode_text(source_code)

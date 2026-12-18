@@ -647,7 +647,15 @@ module Metanorma
             # code, its text in the footnote list (not inside the <pre>).
             # The marker template ends in a newline; inside <pre> that
             # would break the code line, so it is trimmed.
-            coordinator.render_fn(el, popup: false).to_s.strip
+            marker = coordinator.render_fn(el, popup: false).to_s.strip
+            # A footnote without a reference has no marker: its text stays
+            # in place rather than vanishing.
+            return marker unless marker.empty?
+
+            XmlHighlighter.highlight(
+              Metanorma::Document::Components::AncillaryBlocks::SourcecodeBody
+                .footnote_text(el), lang: lang
+            )
           when Metanorma::Document::Components::IdElements::Bookmark
             id = safe_attr(el, :anchor) || safe_attr(el, :id)
             %(<a id="#{escape_html(id.to_s)}"></a>)

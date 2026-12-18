@@ -34,6 +34,8 @@ css_class: nil, annotations_html: nil)
                         ""
                       end
 
+          warn_unread_elements(sc.body, renderer)
+
           code_html = if embedded_elements?(sc.body)
                         renderer.render_code_body_html(sc.body, lang: lang)
                       else
@@ -51,15 +53,34 @@ css_class: nil, annotations_html: nil)
         end
 
         # Document elements a listing can carry among its code:
-        # hyperlinked listings hold semx/xref/bookmark elements, and a
-        # listing may hold a footnote. Such a body is walked run by run;
-        # any other body is highlighted as one text.
-        EMBEDDED_ELEMENTS = %i[semx bookmark xref fmt_xref fn].freeze
+        # cross-references, bookmarks and footnotes, at any depth. A body
+        # holding one is walked run by run; any other body is highlighted
+        # as one text.
+        EMBEDDED_ELEMENTS = [
+          Metanorma::Document::Components::Inline::SemxElement,
+          Metanorma::Document::Components::Inline::XrefElement,
+          Metanorma::Document::Components::Inline::FmtXrefElement,
+          Metanorma::Document::Components::Inline::FnElement,
+          Metanorma::Document::Components::IdElements::Bookmark,
+        ].freeze
 
-        def self.embedded_elements?(body)
-          return false unless body
+        def self.embedded_elements?(node)
+          return false unless node.is_a?(Lutaml::Model::Serializable)
 
-          EMBEDDED_ELEMENTS.any? { |name| !Array(body.public_send(name)).empty? }
+          found = false
+          node.each_mixed_content do |child|
+            found ||= EMBEDDED_ELEMENTS.any? { |type| child.is_a?(type) } ||
+              embedded_elements?(child)
+          end
+          found
+        end
+
+        def self.warn_unread_elements(body, renderer)
+          body&.unread_elements&.each do |parent, child|
+            renderer.record_render_warning(
+              "<#{child}> in <#{parent}> of a source listing is not read",
+            )
+          end
         end
 
         # Callout annotations render as a Key definition list under the

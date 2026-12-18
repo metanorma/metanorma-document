@@ -26,4 +26,15 @@ RSpec.describe Metanorma::Document::Components::Inline::StemInlineElement do
     expect(reparsed.asciimath.map(&:text)).to eq(["y"])
     expect(Array(reparsed.text).join.strip).to eq("")
   end
+
+  # Text walkers treat a mixed element's children as runs, which would add
+  # the math source a second time beside the rendered fmt-stem.
+  it "gives text walkers no runs for the math children" do
+    runs = []
+    described_class
+      .from_xml('<stem type="AsciiMath"><asciimath>x</asciimath></stem>')
+      .each_mixed_content { |child| runs << child }
+
+    expect(runs).to be_empty
+  end
 end

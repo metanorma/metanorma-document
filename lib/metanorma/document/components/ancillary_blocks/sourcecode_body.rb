@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "cgi"
+
 module Metanorma
   module Document
     module Components
@@ -11,20 +13,11 @@ module Metanorma
         class SourcecodeBody < Lutaml::Model::Serializable
           include Metanorma::Document::Components::Inline::Vocabulary
 
-          attribute :callout,
-                    Metanorma::Document::Components::ReferenceElements::Callout,
-                    collection: true
-          attribute :fmt_xref,
-                    Metanorma::Document::Components::Inline::FmtXrefElement,
-                    collection: true
-
           xml do
             # Type-only (embedded) model: SourcecodeBlock carries the
             # <body> tag through its own `map_element "body"` mapping.
             mixed_content
             map_content to: :text
-            map_element "callout", to: :callout
-            map_element "fmt-xref", to: :fmt_xref
             Metanorma::Document::Components::Inline::Vocabulary::VocabularyXmlMapping
               .apply_inline_mappings(self)
           end
@@ -54,19 +47,28 @@ module Metanorma
           end
           prepend CdataRuns
 
+          # The listing text, XML-escaped, under the name the raw capture
+          # had: released callers unescape `body.content`.
+          def content
+            CGI.escapeHTML(decoded_content)
+          end
+
           # The listing as plain text, built from the text runs. Callouts
           # show as their literal `<1>` marker, as the legacy isodoc output
-          # does. A footnote is not listing text and is left out. Any other
-          # element (semx, xref, a highlight span) is presentation: its
-          # text is kept. XML comments in the listing stay literal
-          # ("<!-- ... -->").
-          def decoded_content
+          # does. Any other element (semx, xref, a highlight span) is
+          # presentation: its text is kept. XML comments in the listing stay
+          # literal ("<!-- ... -->"). A footnote's text stays where it was
+          # written, so a consumer that only reads this text loses nothing;
+          # one that writes footnotes itself passes footnotes: false.
+          def decoded_content(footnotes: true)
+            return Array(text).join unless element_order
+
             parts = []
             each_body_node do |node|
               parts << if node.is_a?(Comment)
                          "<!--#{node.text}-->"
                        else
-                         self.class.listing_part(node)
+                         self.class.listing_part(node, footnotes: footnotes)
                        end
             end
             parts.join
@@ -74,12 +76,34 @@ module Metanorma
 
           # Every footnote in the listing, in the order written: those
           # directly in the body and those nested in a presentation
-          # element (a semx, span or xref). decoded_content leaves them
-          # all out of the listing text, so a consumer that writes the
-          # listing as text needs them to keep the footnote text.
+          # element (a semx, span or xref).
           def footnotes
             found = []
             each_body_node { |node| self.class.collect_footnotes(node, found) }
+            found
+          end
+
+          # [parent element, child element] names for every element of the
+          # listing, at any depth, that no model reads: its text is not in
+          # the listing, so renderers warn about it.
+          def unread_elements
+            self.class.collect_unread(self, "body", [])
+          end
+
+          def self.collect_unread(node, name, found)
+            return found unless node.is_a?(Lutaml::Model::Serializable)
+
+            mapped = node.class.mappings_for(:xml).mapping_elements_hash
+              .values.flatten.map { |rule| rule.name.to_s }
+            Array(node.element_order).each do |el|
+              next unless el.element?
+              next if mapped.include?(el.name.to_s)
+
+              found << [name, el.name.to_s]
+            end
+            node.each_mixed_content do |child|
+              collect_unread(child, child.class.name.to_s.split("::").last, found)
+            end
             found
           end
 
@@ -92,21 +116,31 @@ module Metanorma
             end
           end
 
-          def self.listing_text(node)
+          # A footnote's blocks as plain text. The footnote model exposes no
+          # element_order, so the text extractor cannot walk it directly.
+          def self.footnote_text(footnote)
+            footnote.blocks.map do |_, block|
+              Metanorma::Document::PlainText::EXTRACTOR.extract_plain_text(block)
+            end.join(" ")
+          end
+
+          def self.listing_text(node, footnotes: true)
             parts = []
             node.each_mixed_content do |child|
-              parts << listing_part(child)
+              parts << listing_part(child, footnotes: footnotes)
             end
             parts.join
           end
 
-          def self.listing_part(child)
+          def self.listing_part(child, footnotes: true)
             case child
             when String then child
             when Metanorma::Document::Components::ReferenceElements::Callout
               "<#{Array(child.text).join}>"
-            when Metanorma::Document::Components::Inline::FnElement then ""
-            when Lutaml::Model::Serializable then element_text(child)
+            when Metanorma::Document::Components::Inline::FnElement
+              footnotes ? footnote_text(child) : ""
+            when Lutaml::Model::Serializable
+              element_text(child, footnotes: footnotes)
             else child.to_s
             end
           end
@@ -114,8 +148,8 @@ module Metanorma
           # A presentation element's text: its mixed runs (semx, spans),
           # or, for an element without them (xref, concept), the plain
           # text the model-walking extractor gives.
-          def self.element_text(child)
-            text = listing_text(child)
+          def self.element_text(child, footnotes: true)
+            text = listing_text(child, footnotes: footnotes)
             return text unless text.empty?
 
             Metanorma::Document::PlainText::EXTRACTOR
