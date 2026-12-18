@@ -30,8 +30,10 @@ RSpec.describe "Table cell inline elements" do
     XML
   end
 
+  # Text runs and image sources in document order, at any depth: the
+  # cell may wrap its inline content in a <p>.
   def outline(node)
-    node.children.map do |child|
+    node.xpath(".//text() | .//img").map do |child|
       child.name == "img" ? child["src"] : child.text.split.join(" ")
     end.reject(&:empty?)
   end

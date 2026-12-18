@@ -9,6 +9,13 @@ RSpec.describe Metanorma::Document::Sts::Transformer::TableTransformer do
       reader_class: Metanorma::Iso::Document::Root,
     )
   end
+  let(:td) do
+    "<td>Ask the <concept id=\"c1\"><refterm>auditor</refterm>" \
+      "<renderterm>auditor</renderterm></concept><fmt-concept><semx " \
+      "element=\"concept\" source=\"c1\"><em>auditor</em></semx></fmt-concept> " \
+      "about <image src=\"images/a.png\" mimetype=\"image/png\"/><index>" \
+      "<primary>audit</primary></index> here</td>"
+  end
   let(:input_xml) do
     <<~XML
       <metanorma xmlns="https://www.metanorma.org/ns/standoc" type="presentation" flavor="iso">
@@ -18,7 +25,7 @@ RSpec.describe Metanorma::Document::Sts::Transformer::TableTransformer do
         </bibdata>
         <sections>
           <clause id="scope"><title>Scope</title>
-            <table id="table1"><tbody><tr><td>Ask the <concept id="c1"><refterm>auditor</refterm><renderterm>auditor</renderterm></concept><fmt-concept><semx element="concept" source="c1"><em>auditor</em></semx></fmt-concept> about <image src="images/a.png" mimetype="image/png"/><index><primary>audit</primary></index> here</td></tr></tbody></table>
+            <table id="table1"><tbody><tr>#{td}</tr></tbody></table>
           </clause>
         </sections>
       </metanorma>
@@ -37,5 +44,21 @@ RSpec.describe Metanorma::Document::Sts::Transformer::TableTransformer do
   it "prints the concept once and no index term" do
     expect(cell.scan("auditor").size).to eq(1)
     expect(cell).not_to include(">audit<", " audit ")
+  end
+
+  context "with deleted words" do
+    let(:td) { "<td>It must be <del>dirty </del>clean</td>" }
+
+    it "leaves them out" do
+      expect(cell).to eq("<td>It must be clean</td>")
+    end
+  end
+
+  context "with inserted words" do
+    let(:td) { "<td>It must be <add>very </add>clean</td>" }
+
+    it "keeps them with the space after them" do
+      expect(cell).to eq("<td>It must be very clean</td>")
+    end
   end
 end
