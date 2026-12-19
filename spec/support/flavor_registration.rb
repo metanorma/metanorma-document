@@ -493,8 +493,11 @@ module SpecFlavors
 
       if doc.sections
         section_children = collect_ordered_children(doc.sections)
+        # As the released ISO renderer does, drop only the cover title
+        # paragraphs.
         section_children.reject! do |node|
-          node.is_a?(Metanorma::Document::Components::Paragraphs::ParagraphBlock)
+          node.is_a?(Metanorma::Document::Components::Paragraphs::ParagraphBlock) &&
+            safe_attr(node, :class_attr).to_s.start_with?("zzSTDTitle")
         end
         items.concat(section_children)
       end
