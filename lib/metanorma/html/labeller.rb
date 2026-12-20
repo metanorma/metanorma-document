@@ -155,6 +155,10 @@ module Metanorma
       #   convention for the preface introduction: IALA guideline
       #   deposits number it as the first body clause, ISO/IEC deposits
       #   leave it unnumbered
+      # @param numbered_bibliography [Boolean] the flavor convention for
+      #   a top-level references section not marked normative: IALA
+      #   deposits number it as a body clause ("6. REFERENCES"), ISO/IEC
+      #   deposits leave the informative bibliography unnumbered
       # @param sourcecode_figures [Boolean] the flavor convention for
       #   source code blocks: isodoc numbers one outside an example as a
       #   figure (FIGURE_NO_CLASS), unless the flavor narrows that (OGC)
@@ -165,13 +169,19 @@ module Metanorma
       # @param units_notes [Boolean] whether the flavor numbers a note of
       #   type units
 
+      # Each flavor convention is its own keyword, so callers name the
+      # ones they set.
+      # rubocop:disable Metrics/ParameterLists
       def initialize(profile_path, root:, labels: {},
                      numbered_preface_introduction: false,
+                     numbered_bibliography: false,
                      sourcecode_figures: true, figures_in_blocks: true,
                      units_notes: true)
+        # rubocop:enable Metrics/ParameterLists
         @figures_in_blocks = figures_in_blocks
         @units_notes = units_notes
         @numbered_preface_introduction = numbered_preface_introduction
+        @numbered_bibliography = numbered_bibliography
         @sourcecode_figures = sourcecode_figures
         @anchor_ids = {}
         @zero_id = nil
@@ -723,9 +733,11 @@ module Metanorma
 
       # Sections the document marks as unnumbered, and the informative
       # bibliography (top-level references not marked normative; a
-      # references section inside a clause numbers as its subclause).
+      # references section inside a clause numbers as its subclause),
+      # unless the flavor numbers its bibliography.
       def unnumbered?(element, depth)
         return true if attribute_value(element, :unnumbered) == "true"
+        return false if @numbered_bibliography
         return false unless depth.zero? && kind_of_any?(element, REFERENCES_NAMES)
 
         attribute_value(element, :normative) != "true"
