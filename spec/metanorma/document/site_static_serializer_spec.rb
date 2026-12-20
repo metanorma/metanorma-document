@@ -28,7 +28,7 @@ RSpec.describe Metanorma::Document::SiteModel::StaticSerializer do
       expect(result.error_codes).to be_empty
       expect(result.paths).to eq(
         %w[clause/clause-1.html clause/clause-2.html clause/clause-3.html
-           assets/site.css sitemap.xml robots.txt asset-manifest.json
+           assets/site.css assets/site-content.js assets/search-index.json sitemap.xml robots.txt asset-manifest.json
            404.html index.html],
       )
       expect(result.html_files.map(&:path)).to eq(
@@ -238,6 +238,35 @@ RSpec.describe Metanorma::Document::SiteModel::StaticSerializer do
       )
       expect(result.file("robots.txt").content)
         .to include("Sitemap: https://example.org/docs/sitemap.xml")
+    end
+
+    it "emits profile theme bootstrap, shared content script and static search" do
+      tokens = Metanorma::Document::SiteBundle::ThemeTokens.new(
+        theme_name: "pdfa", profile_name: "pdfa", default_mode: "light",
+        modes: %w[light sepia dark oled]
+      )
+      model.theme_tokens = tokens
+      built = described_class.new(model).emit
+      html = built.file("clause/clause-1.html").content
+      aggregate_failures do
+        expect(html).to include('data-theme-profile="pdfa"')
+        expect(html).to include(
+          'var modes=["light","sepia","dark","oled","system"]',
+        )
+        expect(html).to include("var mode=localStorage")
+        expect(html).to include(
+          'src="/docs/assets/site-content.js" defer',
+        )
+        expect(html).to include("data-search-open")
+        expect(html).to include("data-search-overlay")
+        expect(html).to include('data-search-index="/docs/assets/search-index.json"')
+        expect(html).to include("data-theme-toggle")
+        expect(html).to include("data-copy-link")
+        expect(html).to include("data-print-page")
+        expect(built.file("assets/site-content.js").content)
+          .to include("enhanceTableSort")
+        expect(built.file("assets/search-index.json")).not_to be_nil
+      end
     end
 
     it "emits supplied asset files and lists them in the manifest" do
