@@ -2,7 +2,7 @@
 
 module Metanorma
   module Document
-    VERSION = "0.5.52"
+    VERSION = "0.5.53"
     Version = VERSION
   end
 end
