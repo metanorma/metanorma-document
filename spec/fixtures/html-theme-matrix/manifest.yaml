@@ -437,12 +437,11 @@ rows:
     - browser review
   evs:
     kind: taste
+    theme: evs
     base: iso
     publisher: Estonian Centre for Standardisation and Accreditation
     status: parity_pending
-    reason: Taste shipped in metanorma-taste 1.1.19; no HTML theme authored in data/themes yet
     gates:
-    - theme authoring (extends iso)
     - base renderer taste selection/adoption
     - legacy comparison
     - browser review
