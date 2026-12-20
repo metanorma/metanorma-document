@@ -135,6 +135,28 @@ RSpec.describe Metanorma::Document::SiteModel::SpaSerializer do
       expect(shell).to include("viewport-fit=cover")
     end
 
+    it "emits the shared content enhancement script and profile theme modes" do
+      tokens = Metanorma::Document::SiteBundle::ThemeTokens.new(
+        theme_name: "pdfa", profile_name: "pdfa", default_mode: "light",
+        modes: %w[light sepia dark oled]
+      )
+      model.theme_tokens = tokens
+      built = described_class.new(model).emit
+      shell = built.file("index.html").content
+      script = built.file("assets/site-content.js")
+      aggregate_failures do
+        expect(script).not_to be_nil
+        expect(script.content).to include("enhanceCodeCopy")
+        expect(script.content).to include("enhanceTableSort")
+        expect(script.content).to include("enhanceStaticSearch")
+        expect(shell).to include('src="/docs/assets/site-content.js" defer')
+        expect(shell).to include(
+          'var modes=["light","sepia","dark","oled","system"]',
+        )
+        expect(shell).to include("data-theme-profile")
+      end
+    end
+
     it "emits the asset manifest, sitemap and robots files" do
       manifest = JSON.parse(result.file("asset-manifest.json").content)
       paths = manifest["assets"].map { |asset| asset["path"] }
