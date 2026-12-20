@@ -205,6 +205,31 @@ RSpec.describe Metanorma::Html::Labeller do
     expect(labeller.label_for_id("t1").value).to eq("3.1")
   end
 
+  # Flavor convention: IALA deposits number the informative REFERENCES
+  # clause as a body clause; ISO/IEC leave it unnumbered (the default).
+  # A clause the document marks unnumbered stays unnumbered either way.
+  it "numbers the informative bibliography only when the convention declares it" do
+    scope = standoc_sections::ClauseSection.new(id: "scope", displayorder: 1)
+    hidden = standoc_sections::ClauseSection.new(id: "x", unnumbered: "true",
+                                                 displayorder: 2)
+    biblio = standoc_sections::StandardReferencesSection.new(
+      id: "bib", normative: "false", displayorder: 3,
+    )
+    root = Metanorma::Standoc::Document::Root.new(
+      sections: standoc_sections::Sections.new(clause: [scope, hidden]),
+      bibliography: standoc_sections::BibliographySection.new(
+        references: [biblio],
+      ),
+    )
+    numbers = lambda do |**options|
+      labeller = described_class.new(profile, root: root, **options)
+      %w[scope x bib].map { |id| labeller.number_for_id(id) }
+    end
+
+    expect(numbers.call).to eq(["1", nil, nil])
+    expect(numbers.call(numbered_bibliography: true)).to eq(["1", nil, "2"])
+  end
+
   # A nested annex is a clause of its annex; a references section
   # inside a clause numbers as its subclause; a note inside a paragraph
   # is still numbered.
