@@ -19,15 +19,14 @@ RSpec.describe "HTML renderer figure footnote" do
     )
   end
 
-  it "shows the footnote text under the figure" do
-    text = page.css(".TableFootnote").map(&:text).join(" ").gsub(/\s+/, " ")
-    expect(text).to include("was estimated to be 18,2 min for this example.")
+  # The figure's key defines this footnote, so it shows there, once.
+  it "shows the footnote text in the figure key" do
+    definition = page.at_css("#figureC-1 dd").text.gsub(/\s+/, " ")
+    expect(definition).to include("was estimated to be 18,2 min for this example.")
   end
 
-  it "has no return link, since a figure footnote has no inline marker" do
-    figure = page.at_css("#figureC-1")
-    note = figure.css(".TableFootnote").find { |n| n.text.include?("18,2 min") }
-    expect(note.css("a.footnote-backref")).to be_empty
+  it "does not repeat the text outside the key" do
+    expect(page.text.scan("was estimated to be 18,2 min").size).to eq(1)
   end
 
   it "keeps return links on table footnotes that point at a real marker" do
